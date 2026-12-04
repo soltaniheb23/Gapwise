@@ -10,4 +10,5 @@ Read the [project charter](docs/charter.md) for the goal, users, roles, scope an
 
 - [Architecture overview](docs/architecture.md): the parts of the system, how a request flows, tenancy and authentication.
 - [Architecture decision records](docs/decisions/README.md): why each major technical choice was made.
+- [Data model](docs/data-model.md): every table, the ER diagram, and the risk, maturity and project rules.
 - [Development guide](docs/development.md): how to run the documentation checks locally.
