@@ -1,0 +1,28 @@
+# lychee link checker configuration for Gapwise.
+# Docs: https://lychee.cli.rs/
+# Used by the docs workflow in two ways:
+#   - on every pull request and push: `lychee --offline` (relative links and anchors only)
+#   - weekly and on manual start: online, checks external links too
+
+# Check heading anchors (#fragment) in links to Markdown files.
+include_fragments = "anchor-only"
+
+# Never check localhost, private networks or link-local addresses.
+exclude_all_private = true
+
+# Treat "too many requests" as fine: the site exists, it only rate-limits us.
+accept = ["200", "429"]
+
+# External run: wait up to 20 seconds per request and retry flaky sites.
+timeout = 20
+max_retries = 3
+retry_wait_time = 5
+
+# Do not follow more than 5 redirects.
+max_redirects = 5
+
+# Never scan dependency or git folders.
+exclude_path = ["node_modules", ".git"]
+
+# Show only problems, not every checked link.
+no_progress = true
