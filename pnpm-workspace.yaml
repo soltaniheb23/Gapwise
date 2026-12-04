@@ -1,0 +1,5 @@
+# pnpm workspaces: every TypeScript package of Gapwise.
+# services/matcher is Python (pyproject.toml) and is not part of the pnpm workspace.
+packages:
+  - apps/*
+  - packages/*
