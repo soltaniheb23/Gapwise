@@ -102,9 +102,11 @@ RLS policies, `ENABLE ROW LEVEL SECURITY` / `FORCE ROW LEVEL SECURITY` statement
 ALTER TABLE finding ENABLE ROW LEVEL SECURITY;
 ALTER TABLE finding FORCE ROW LEVEL SECURITY;
 CREATE POLICY finding_tenant ON finding
-  USING (organization_id = current_setting('app.org_id', true)::uuid)
-  WITH CHECK (organization_id = current_setting('app.org_id', true)::uuid);
+  USING (organization_id = NULLIF(current_setting('app.org_id', true), '')::uuid)
+  WITH CHECK (organization_id = NULLIF(current_setting('app.org_id', true), '')::uuid);
 ```
+
+> **Amendment (2026-12-04):** the sketch first used `current_setting('app.org_id', true)::uuid`. After a custom setting has been used once in a pooled connection, it can come back as an empty string instead of `NULL`, and `''::uuid` raises an error. `NULLIF(…, '')` turns the empty string into `NULL`, so a query without an organisation set returns no rows instead of failing. The decision is unchanged. See [data model, section 5](../data-model.md#5-multi-tenancy-and-rls).
 
 ### When we would reconsider Drizzle
 
