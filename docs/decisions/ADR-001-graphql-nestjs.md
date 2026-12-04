@@ -1,12 +1,15 @@
 # ADR-001 GraphQL with NestJS (code-first)
 
 ## Status
+
 Accepted
 
 ## Date
+
 2026-12-04
 
 ## Deciders
+
 Iheb Soltani (project owner)
 
 ## Context
@@ -18,18 +21,22 @@ Gapwise screens are nested: a mission detail page shows audits, findings, mapped
 ## Options considered
 
 ### Option A: REST with Express (as in the thesis)
+
 - Pros: simple and well known; easy HTTP caching; no extra tooling.
 - Cons: no structure out of the box; many round trips or custom "include" parameters for nested screens; types between API and client must be kept in sync by hand or with a separate OpenAPI step.
 
 ### Option B: REST with NestJS and OpenAPI
+
 - Pros: NestJS gives modules, dependency injection, guards and pipes; OpenAPI can generate a typed client.
 - Cons: nested screens still need many endpoints or custom expansion; response shapes are fixed per endpoint, so new screens often need new endpoints.
 
 ### Option C: GraphQL with NestJS, schema-first
+
 - Pros: one typed schema; the client asks for exactly the fields a screen needs.
 - Cons: the schema (SDL) and the TypeScript resolvers are written separately and can drift apart.
 
 ### Option D: GraphQL with NestJS, code-first (Apollo driver)
+
 - Pros: the schema is generated from TypeScript classes and decorators, so types and schema cannot drift; NestJS guards apply to resolvers; the generated `schema.graphql` feeds GraphQL Code Generator for typed client hooks.
 - Cons: more concepts to learn (resolvers, field resolvers, DataLoader); HTTP caching does not work out of the box; risk of expensive queries without limits.
 
@@ -45,7 +52,7 @@ We use **GraphQL with NestJS, code-first, with the Apollo driver** (Option D).
 - **Errors:** one error format for all GraphQL errors, using `extensions.code`:
 
   | Code | When |
-  |---|---|
+  | --- | --- |
   | `UNAUTHENTICATED` | No valid session. |
   | `FORBIDDEN` | Valid session, but the role does not allow the action. |
   | `NOT_FOUND` | The record does not exist **or belongs to another organisation** (we never reveal which). |

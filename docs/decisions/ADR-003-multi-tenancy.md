@@ -1,12 +1,15 @@
 # ADR-003 Multi-tenancy: shared database with row-level security
 
 ## Status
+
 Accepted
 
 ## Date
+
 2026-12-04
 
 ## Deciders
+
 Iheb Soltani (project owner)
 
 ## Context
@@ -22,14 +25,17 @@ Constraints:
 ## Options considered
 
 ### Option A: Shared database, shared tables, `organization_id` on every tenant table, plus PostgreSQL row-level security (RLS)
+
 - Pros: one schema and one migration path; cheap to host; easy queries across one organisation; RLS gives a second safety net in the database if application code forgets a filter.
 - Cons: isolation depends on correct filters and correct policies; one noisy organisation can affect others; deleting one organisation's data needs care.
 
 ### Option B: Schema per tenant (one PostgreSQL schema per organisation)
+
 - Pros: stronger separation; easy to drop one organisation.
 - Cons: migrations must run once per schema; connection and search-path handling per request is error-prone; the global control catalogue and users who belong to several organisations need cross-schema joins; poor fit with Prisma.
 
 ### Option C: Database per tenant
+
 - Pros: strongest separation; per-tenant backups and data location.
 - Cons: highest hosting cost and operational work; migrations and monitoring per database; far too heavy for a portfolio project and early product.
 

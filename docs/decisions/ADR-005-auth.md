@@ -1,12 +1,15 @@
 # ADR-005 Authentication: server-side sessions
 
 ## Status
+
 Accepted
 
 ## Date
+
 2026-12-04
 
 ## Deciders
+
 Iheb Soltani (project owner)
 
 ## Context
@@ -22,21 +25,24 @@ ClinicDesk, an earlier project, stored a JWT in `sessionStorage`; its known weak
 ## Options considered
 
 ### Option A: Server-side sessions with an httpOnly cookie
+
 - Pros: the browser only holds a random id that scripts cannot read; logout and revocation are immediate (delete the row); the selected organisation is stored on the server; simple.
 - Cons: a database lookup per request; cookies need CSRF protection; client and API must be on the same site.
 
 ### Option B: Short-lived JWT access token in memory plus a rotating refresh token in an httpOnly cookie
+
 - Pros: stateless checks of the access token; works for many API clients.
 - Cons: more moving parts (refresh flow, rotation, reuse detection); revocation only takes effect when the access token expires unless a deny list is added; switching organisation means issuing new tokens; a role stored in the token can be out of date.
 
 ### Option C: JWT in `sessionStorage`
+
 - Pros: simple to build; no cookies, so no CSRF.
 - Cons: any script on the page (an XSS bug or a compromised dependency) can read and steal the token; revocation is hard; this is ClinicDesk's known weakness CD-41.
 
 ### Comparison
 
 | Criterion | (a) Server-side session, httpOnly cookie | (b) JWT in memory + rotating refresh cookie | (c) JWT in `sessionStorage` |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | XSS exposure | Low: the session id cannot be read by scripts (an XSS bug can still act as the user while the page is open) | Medium: the access token in memory can be read by injected scripts; the refresh cookie cannot | High: any script can read and send away the token |
 | CSRF exposure and protection | Cookie is sent automatically, so CSRF must be handled: SameSite=Lax plus Apollo CSRF prevention | Refresh endpoint needs CSRF protection; API calls with a bearer header are not exposed | Not exposed (no cookie) |
 | Logout and revocation | Immediate: delete the session row | Delayed until the access token expires, unless a deny list is added | Hard: the token stays valid until it expires |

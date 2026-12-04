@@ -25,7 +25,7 @@ A request flows like this: the browser sends a GraphQL request with the session 
 ## API modules
 
 | Module | What it owns |
-|---|---|
+| --- | --- |
 | **Auth and tenancy** | Login, logout and sessions, users, organisations and memberships with roles, the organisation switch, and the tenancy service that sets `app.org_id` for every transaction. |
 | **Missions, audits and findings** | Missions, the audits in each mission, and the findings of each audit, including the risk score (likelihood × impact) and severity. |
 | **Control catalogue and maturity** | The global ISO/IEC 27001:2022 Annex A catalogue, the mapping between findings and controls (suggested and confirmed), the calls to the matcher service, and maturity levels per control per mission with theme and overall scores. |
@@ -97,7 +97,7 @@ Summary of [ADR-005](decisions/ADR-005-auth.md):
 All GraphQL errors use one format, with the code in `extensions.code` ([ADR-001](decisions/ADR-001-graphql-nestjs.md)):
 
 | Code | Meaning |
-|---|---|
+| --- | --- |
 | `UNAUTHENTICATED` | No valid session. |
 | `FORBIDDEN` | The role does not allow the action. |
 | `NOT_FOUND` | The record does not exist or belongs to another organisation. |
@@ -137,7 +137,7 @@ docs/
 ## Open decisions
 
 | Decision | Constraint | Decided in |
-|---|---|---|
+| --- | --- | --- |
 | Hosting for staging | The web client and the API must be on the **same site** ([ADR-005](decisions/ADR-005-auth.md)); the matcher service needs enough memory for the model ([ADR-004](decisions/ADR-004-matcher-service.md)). | Before Sprint 1 |
 | Password hashing algorithm | argon2id or bcrypt. | The auth ticket (Sprint 1, E2) |
 
