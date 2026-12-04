@@ -486,6 +486,49 @@ Indexes:
 
 RLS: `project_task_tenant`.
 
+### 3.14 session
+
+A logged-in browser session ([ADR-005](decisions/ADR-005-auth.md)). **Global table**: no tenant column and no RLS on organisation. Only the auth module reads or writes it. See [section 9](#9-session-and-audit-log) for the token design.
+
+| Column | Type | Null | Default | Constraint / notes |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | no | `gen_random_uuid()` | Primary key. Internal only; never sent to the browser. |
+| `token_hash` | `bytea` | no | | SHA-256 of the random token in the cookie. `CHECK (octet_length(token_hash) = 32)` |
+| `user_id` | `uuid` | no | | FK → `"user"(id)` `ON DELETE CASCADE` |
+| `selected_organization_id` | `uuid` | yes | | FK → `organization(id)` `ON DELETE SET NULL`. Null until the user selects an organisation. Not a tenant column. |
+| `created_at` | `timestamptz` | no | `now()` | |
+| `last_seen_at` | `timestamptz` | no | `now()` | Updated on each request; takes the role of `updated_at`. Idle timeout: `last_seen_at + 30 minutes`. |
+| `expires_at` | `timestamptz` | no | | Absolute timeout: `created_at + 12 hours`. `CHECK (expires_at > created_at)` |
+
+Indexes:
+
+- `session_token_hash_key` unique on `(token_hash)`: the lookup on every request.
+- `session_expires_idx` on `(expires_at)`: the cleanup job deletes expired sessions.
+- `session_user_idx` on `(user_id)`: log a user out everywhere (for example after a password change or when an account is disabled).
+
+### 3.15 audit_log
+
+An append-only record of who changed what. Tenant table: yes. Rows are never updated, so there is no `updated_at`.
+
+| Column | Type | Null | Default | Constraint / notes |
+| --- | --- | --- | --- | --- |
+| `organization_id` | `uuid` | no | | Primary key part. FK → `organization(id)` |
+| `id` | `uuid` | no | `gen_random_uuid()` | Primary key part |
+| `actor_user_id` | `uuid` | yes | | FK → `"user"(id)` (no `ON DELETE` action, so no row is ever changed). Null for actions by the system, for example a scheduled job. |
+| `action` | `varchar(100)` | no | | Dotted name, for example `finding.created`, `project.status_changed`, `task.cost_changed` |
+| `entity_type` | `varchar(50)` | no | | Table name of the changed record, for example `finding` |
+| `entity_id` | `uuid` | no | | Id of the changed record |
+| `metadata` | `jsonb` | no | `'{}'` | Ids, enum values and numbers only, for example old and new status or old and new amount. **No personal data and no finding text.** `CHECK (jsonb_typeof(metadata) = 'object')` |
+| `created_at` | `timestamptz` | no | `now()` | |
+
+Indexes:
+
+- Primary key `(organization_id, id)`.
+- `audit_log_org_created_idx` on `(organization_id, created_at DESC)`: the latest entries of an organisation.
+- `audit_log_org_entity_idx` on `(organization_id, entity_type, entity_id, created_at DESC)`: the history of one record.
+
+RLS: `audit_log_tenant_select` (`SELECT`) and `audit_log_tenant_insert` (`INSERT`). There is no policy for `UPDATE` or `DELETE`, and the application role has no such privilege (see [section 9](#9-session-and-audit-log)).
+
 ## 4. Enums
 
 All enums are PostgreSQL enum types. Adding a value needs a migration; values are never renamed or removed without a migration that moves the data first. The interface shows translated labels (EN and DE), never the raw value.
@@ -508,6 +551,81 @@ All enums are PostgreSQL enum types. Adding a value needs a migration; values ar
 | `ui_language` | `en`, `de` | `user.preferred_language` |
 
 Status rules that need other rows (for example "a project can only be `done` when all its tasks are done or cancelled") are enforced by the API and return `CONFLICT`.
+
+## 5. Multi-tenancy and RLS
+
+This section applies [ADR-003](decisions/ADR-003-multi-tenancy.md) to the tables above. The API sets the organisation per transaction as described in [ADR-002](decisions/ADR-002-orm.md).
+
+### Tenant tables and global tables
+
+| Kind | Tables |
+| --- | --- |
+| Tenant tables (`organization_id NOT NULL`, RLS enabled and forced) | `membership`, `mission`, `audit`, `finding`, `finding_control`, `control_assessment`, `theme_weight`, `security_project`, `project_finding`, `project_task`, `audit_log` |
+| Tenant root (RLS on `id`) | `organization` |
+| Global tables (no RLS) | `user`, `control`, `session` |
+
+### Policy pattern
+
+Every tenant table gets the same policy, for all commands. `USING` filters the rows a statement can see, update or delete; `WITH CHECK` refuses inserted or updated rows that would belong to another organisation.
+
+```sql
+-- Example for one tenant table. Every tenant table gets the same three statements.
+ALTER TABLE finding ENABLE ROW LEVEL SECURITY;
+ALTER TABLE finding FORCE ROW LEVEL SECURITY;  -- applies RLS to the table owner too
+
+CREATE POLICY finding_tenant ON finding
+  USING      (organization_id = NULLIF(current_setting('app.org_id', true), '')::uuid)
+  WITH CHECK (organization_id = NULLIF(current_setting('app.org_id', true), '')::uuid);
+```
+
+Why `NULLIF(…, '')`: `current_setting('app.org_id', true)` returns `NULL` when the setting was never used in a connection. But once a custom setting has been used in a pooled connection, it can come back as an **empty string** after the transaction ends, and `''::uuid` raises an error. With `NULLIF`, an empty string becomes `NULL`, `organization_id = NULL` is never true, and a query without an organisation set **returns no rows instead of failing**. (This corrects the sketch in ADR-002; see its amendment.)
+
+Exceptions to the single policy:
+
+```sql
+-- organization: the tenant row itself, plus the user's own organisations for the switcher.
+CREATE POLICY organization_tenant ON organization
+  USING      (id = NULLIF(current_setting('app.org_id', true), '')::uuid)
+  WITH CHECK (id = NULLIF(current_setting('app.org_id', true), '')::uuid);
+CREATE POLICY organization_member ON organization FOR SELECT
+  USING (EXISTS (
+    SELECT 1 FROM membership m
+    WHERE m.organization_id = organization.id
+      AND m.user_id = NULLIF(current_setting('app.user_id', true), '')::uuid));
+
+-- membership: besides the tenant policy, a user may read their own memberships.
+CREATE POLICY membership_self ON membership FOR SELECT
+  USING (user_id = NULLIF(current_setting('app.user_id', true), '')::uuid);
+
+-- audit_log: read and append only; no UPDATE or DELETE policy exists.
+CREATE POLICY audit_log_tenant_select ON audit_log FOR SELECT
+  USING (organization_id = NULLIF(current_setting('app.org_id', true), '')::uuid);
+CREATE POLICY audit_log_tenant_insert ON audit_log FOR INSERT
+  WITH CHECK (organization_id = NULLIF(current_setting('app.org_id', true), '')::uuid);
+```
+
+`app.user_id` is set by the auth module with `set_config('app.user_id', <user id>, true)` in the same way as `app.org_id`, only for the queries that list a user's organisations (login and the organisation switcher). Policies of the same command are combined with `OR`, so `membership_self` adds rows to what `membership_tenant` allows.
+
+Policies live as raw SQL in the Prisma migration files ([ADR-002](decisions/ADR-002-orm.md)).
+
+### Database roles
+
+| Role | Used by | Rights |
+| --- | --- | --- |
+| `gapwise_owner` | Migrations only (`prisma migrate deploy`) | Owns all tables, functions and types. |
+| `gapwise_app` | The API at runtime | `NOSUPERUSER`, `NOBYPASSRLS`, **not** the owner of any table. `SELECT, INSERT, UPDATE, DELETE` on tenant tables, `user` and `session`; `SELECT, INSERT` only on `audit_log`; `SELECT` only on `control`. |
+
+Superusers and roles with `BYPASSRLS` skip RLS completely, and table owners skip it unless it is forced. That is why the API never connects as `gapwise_owner`, and why every tenant table also has `FORCE ROW LEVEL SECURITY`.
+
+### Tests that must exist
+
+The tenancy ticket in Sprint 1 (E2) and every feature ticket add tests against a real PostgreSQL that prove:
+
+1. **No organisation set → no rows.** With `gapwise_app`, a `SELECT` on every tenant table without `app.org_id` returns zero rows and no error, also after another transaction on the same connection has used the setting.
+2. **Other organisations are invisible.** With organisation A set, a query **without** any `WHERE organization_id` filter returns no rows of organisation B.
+3. **Writes into another organisation fail.** Inserting or updating a row with organisation B's id while A is set is refused by `WITH CHECK`.
+4. **Cross-tenant links fail.** Linking a project of A to a finding of B is refused by the composite foreign key.
+5. **The role is safe.** `gapwise_app` is not a superuser, has no `BYPASSRLS`, and owns no table (checked in `pg_roles` and `pg_class`).
 
 ## 6. Risk model
 
@@ -735,4 +853,38 @@ Example: planned budget 10,000.00 EUR. Task A is `done` (planned 4,000.00, actua
 - Forecast = 4,500.00 + 3,000.00 + 2,000.00 = **9,500.00** (within the planned budget)
 
 The API warns when the forecast or the spent amount exceeds the planned budget. A `viewer` sees amounts only when `organization.viewers_can_see_budgets` is true.
+
+## 9. Session and audit log
+
+### Session
+
+The table [`session`](#314-session) stores server-side sessions as decided in [ADR-005](decisions/ADR-005-auth.md).
+
+**Token design (decided here):** the cookie holds a random token of 32 bytes from a cryptographically secure generator, encoded as base64url. The database stores only its **SHA-256 hash** in `token_hash`.
+
+- Why a hash: anyone who can read the `session` table (a leaked backup, a read-only SQL bug, a support query) cannot take over a session, because the cookie value cannot be rebuilt from the hash.
+- Why SHA-256 and not a slow hash: the token is random and 256 bits long, so it cannot be guessed; a fast hash is enough and keeps the lookup on every request cheap.
+- The internal `id` is never sent to the browser.
+
+Lifecycle:
+
+- **Login:** the API creates a new row (a new token), deletes the previous session of that browser if there was one (against session fixation), and sets `expires_at = now() + 12 hours`.
+- **Each request:** the API looks up `token_hash`. The session is invalid when `now() > expires_at` (absolute timeout) or `now() > last_seen_at + 30 minutes` (idle timeout); it is then deleted and the request gets `UNAUTHENTICATED`. Otherwise `last_seen_at` is updated (at most once per minute, to limit writes).
+- **Selecting an organisation:** the API checks the membership, then sets `selected_organization_id`. The role is read from `membership` on every request, never stored in the session.
+- **Logout:** the row is deleted.
+- **Cleanup:** a scheduled job deletes rows with `expires_at < now()` (index `session_expires_idx`) and rows idle for more than 30 minutes.
+
+`session` is a global table with no RLS on organisation. Only the auth module reads or writes it.
+
+### Audit log
+
+The table [`audit_log`](#315-audit_log) is **append-only**:
+
+- The application role `gapwise_app` has only `SELECT` and `INSERT` on it, **never `UPDATE` or `DELETE`**.
+- There are RLS policies only for `SELECT` and `INSERT` (see [section 5](#5-multi-tenancy-and-rls)).
+- As a third safeguard, a trigger `audit_log_append_only` (`BEFORE UPDATE OR DELETE`) raises an error, so even the owner role cannot change rows by accident in a migration.
+
+The API writes the audit log entry **in the same transaction** as the change it records, so either both are saved or neither is.
+
+What is logged: creating and deleting records, status changes, changes to mapping, maturity levels, links between projects and findings, amounts (old and new value), and membership role changes. `metadata` holds only ids, enum values and numbers. It never holds personal data (names, email addresses) or finding text.
 
