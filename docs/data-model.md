@@ -888,3 +888,71 @@ The API writes the audit log entry **in the same transaction** as the change it 
 
 What is logged: creating and deleting records, status changes, changes to mapping, maturity levels, links between projects and findings, amounts (old and new value), and membership role changes. `metadata` holds only ids, enum values and numbers. It never holds personal data (names, email addresses) or finding text.
 
+## 10. Thesis vs v2
+
+### Model comparison
+
+The thesis stored its data in MongoDB collections (Mongoose). The left column describes their content as the charter does; it does not give exact collection names.
+
+| Thesis (MongoDB) | Gapwise table(s) | What changed | Why |
+| --- | --- | --- | --- |
+| Users with an admin or user role | `user`, `membership`, `organization` | One account, many organisations, one role per organisation (`admin`, `auditor`, `viewer`). | Multi-tenant platform; consultants work for many clients. |
+| — | `session` | Server-side sessions in PostgreSQL. | [ADR-005](decisions/ADR-005-auth.md). |
+| Missions: name, start date, duration, objectives, projects as free text | `mission`, `security_project`, `project_finding` | End date instead of a duration; status and `closed_at` (freeze). Projects became their own table. | Real dates and a lifecycle; projects are the gap the thesis found. |
+| Audits per mission: type, date, category, reference | `audit` | Typed enum for type and status; `reference` kept; category not carried over. | Real types and filters. |
+| Findings ("constats"): vulnerability name, description, impacted asset, criticality, priority, score 1–4 **typed in by the auditor and stored as a string** | `finding` | Likelihood 1–4 × impact 1–4 = risk score 1–16 as a generated column; severity from one function; priority and status as enums. | A calculated score is consistent and explainable; no numbers stored as text. |
+| Mapping to ISO/IEC 27001:2013 Annex A families, categories and controls, with coefficients | `control`, `finding_control` | ISO/IEC 27001:2022 catalogue (93 controls, 4 themes) as a global table; mapping rows with source (`suggested`/`manual`), similarity score and review status. | 2022 replaces 2013; ML suggestions must be reviewed by an auditor. |
+| Maturity **stored per finding**, calculated **in the frontend** from the family, category and control coefficients | `control_assessment`, `theme_weight` | Maturity level per control per mission (current, target, gap), theme and overall scores calculated by the API, unassessed controls excluded. | Maturity belongs to a control, not a finding; calculations must be on the server and testable. |
+| Projects as a list of text on the mission | `security_project`, `project_task`, `project_finding` | Projects owned by the organisation, with tasks, progress and budget, linked to findings across missions. | Progress per task and budget per task and project were missing in existing tools. |
+| — | `audit_log` | Append-only record of changes. | Traceability for a product that holds client security weaknesses. |
+
+### The thesis maturity formula
+
+The formula comes from the thesis frontend (`Controls.js`). For **each finding**:
+
+1. **Security control score** = coefS × finding score (1–4).
+2. **Category score** = coefC × the average of its security control scores, grouped by number prefix (for example `A.7.2`).
+3. **Family score** = coefF × the average of its category scores, grouped by prefix (for example `A.7`).
+4. **Maturity** = the sum of the family scores / 14, rounded to 2 decimals.
+
+Worked example: one finding with score 4, control coefficient 0.75, category coefficient 0.75, family coefficient 0.5:
+
+| Step | Calculation | Result |
+| --- | --- | --- |
+| Security control score | 0.75 × 4 | 3 |
+| Category score | 0.75 × 3 | 2.25 |
+| Family score | 0.5 × 2.25 | 1.125 |
+| Maturity | 1.125 / 14 | **0.08** |
+
+### Weaknesses and how Gapwise fixes them
+
+| Weakness in the thesis formula | Gapwise |
+| --- | --- |
+| **Fixed divisor 14:** unassessed families count as 0, so the score is low whenever few families are covered. | Only assessed controls and themes count, and every score shows how many controls were assessed. |
+| **Coefficients multiplied at every level:** the scale shrinks at each step (4 → 3 → 2.25 → 1.125), and the maximum is never reached. A weighted average Σ(w·x) / Σw keeps the scale. | Levels stay on the 0–5 scale; theme weights are used in a weighted average. |
+| **Grouping by parsing label strings** (number prefixes). | Controls are rows with a `theme` column; grouping is a `GROUP BY` on a typed value. |
+| **The same family added twice counts twice.** | One `control_assessment` per mission and control (unique key), so nothing is counted twice. |
+| **Stored per finding instead of per control.** | Stored per control per mission. |
+| **Calculated and saved in the browser.** | Calculated by the API with SQL on read; the browser never sends a score. |
+
+## 11. Open questions
+
+Decisions made in this document that a later ticket may change. Each one names the ticket or area that should confirm it.
+
+1. **Risk score as a generated column** instead of an API calculation. Chosen for guaranteed correctness; revisit only if Prisma's handling of generated columns causes problems (GRC-7, first migration).
+2. **Severity as a generated column from `severity_for_risk_score`.** Changing the bands needs a migration and a recalculation `UPDATE`. If bands must change per organisation, this becomes a table instead (later ticket).
+3. **Composite primary keys `(organization_id, id)`** on tenant tables, and composite foreign keys between them. Strong isolation, but Prisma lookups need both fields. Confirm in GRC-7 and the tenancy ticket (E2).
+4. **`membership (user_id)` index** is the only index on a tenant table that does not start with `organization_id`, needed to list a user's organisations. Alternative: a `SECURITY DEFINER` function for that one query.
+5. **`app.user_id` setting** for the `membership_self` and `organization_member` policies. This extends the tenancy pattern of ADR-002 and should be built into the same tenancy service (tenancy ticket, E2).
+6. **`user` as the table name** needs quoting in raw SQL. Alternative: `app_user`. Decide in GRC-7.
+7. **Session token stored as a SHA-256 hash.** Confirm in the auth ticket (E2). Also open: a separate database role for the auth module, so other modules cannot read `session` at all.
+8. **Cap rule scope:** open findings from **any** mission of the organisation count, not only the current mission. And when a new mapping or a higher severity puts an existing assessment above the cap, the assessment is marked "above cap" and the mission cannot be closed until it is reassessed. Confirm in the maturity ticket (E6).
+9. **Finding status values** `open`, `in_progress`, `resolved`. No "risk accepted" status yet; if added, decide whether it ends the cap.
+10. **Audit types** `organizational`, `technical`, `physical`, `other` are a first proposal; the thesis's audit "category" is not carried over. Confirm in the missions and audits ticket (E3).
+11. **Theme weight range** 0–10 with default 1.00. Also: the trend uses the **current** weights for past missions, so changing a weight changes past overall scores (theme scores stay the same). Option: store a score snapshot when a mission is closed (E6).
+12. **Mission reopening** is not allowed. If an `admin` needs to reopen a mission, the freeze trigger and audit log must cover it.
+13. **Owners must be members:** `owner_id` on projects and tasks references `user`, and the API checks the membership. Alternative: a composite foreign key to `membership (organization_id, user_id)`, which would block removing a member who still owns tasks.
+14. **Forecast for cancelled tasks:** the agreed formula uses the planned cost for every task that is not done, including cancelled ones. Using the actual cost for cancelled tasks may be more realistic (GRC-17).
+15. **Audit log retention and organisation deletion:** append-only rows block deleting an organisation. Decide on retention and a deletion process (E8).
+16. **Organisation creation:** `organization_tenant` only allows writing the current organisation, so creating a new organisation needs a separate, privileged path (sign-up or admin tool). Decide in the tenancy ticket (E2).
+17. **Not modelled yet:** evidence files (a Could item) and a mapping from the thesis's 2013 control numbers to 2022 (a possible later ticket in GRC-7).
