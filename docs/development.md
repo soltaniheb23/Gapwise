@@ -1,6 +1,27 @@
 # Development guide
 
-This guide grows with the project. For now it covers the documentation checks. Local setup for the apps comes with GRC-5 and GRC-6.
+This guide grows with the project. It covers the code checks and the documentation checks. Prerequisites and installation are in the [README](../README.md#getting-started); local setup with Docker Compose comes in GRC-6.
+
+## Code checks
+
+Run every command from the repository root after `pnpm install`. The root scripts run the same script in every TypeScript workspace package (`pnpm -r --if-present`), so a package without that script is skipped. Code CI that runs these on every pull request comes in GRC-11.
+
+| Command | What it does |
+| --- | --- |
+| `pnpm lint` | ESLint with type-aware rules (typescript-eslint) in every TypeScript package; config in [`eslint.config.mjs`](../eslint.config.mjs). |
+| `pnpm typecheck` | `tsc --noEmit` in every TypeScript package; all extend [`tsconfig.base.json`](../tsconfig.base.json) (`strict` and extra strictness flags). |
+| `pnpm test` | Vitest in every package that has tests (today `@gapwise/shared`, whose tests also check that its enum lists match the [data model](data-model.md#4-enums)). |
+| `pnpm build` | Builds every package that has a build step (today `@gapwise/shared` to `dist/`). |
+| `pnpm format:check` | Prettier checks the whole repository; `pnpm format` fixes it. Markdown is left to markdownlint and Python to ruff (see [`.prettierignore`](../.prettierignore)). |
+
+Run one package only with a filter, for example `pnpm --filter @gapwise/shared test`.
+
+The Python matcher service is not part of the pnpm workspace. In `services/matcher`, with its virtual environment active (see its [README](../services/matcher/README.md)):
+
+| Command | What it does |
+| --- | --- |
+| `ruff check .` | Lint (rules E, W, F, I, B, UP, SIM; config in `pyproject.toml`). |
+| `ruff format --check .` | Checks formatting; `ruff format .` fixes it. |
 
 ## Documentation checks
 
