@@ -47,6 +47,32 @@ Gapwise rebuilds the thesis idea as a modern, multi-tenant platform. It has two 
 
 The name comes from "gap assessment".
 
+## 3a. Planned stack
+
+"—" means the thesis facts in section 2 do not say.
+
+| Layer | Gapwise | Thesis |
+|---|---|---|
+| Language | TypeScript (strict) for the API, web client and shared package; Python only for the matcher service | JavaScript; Python for the k-means experiment |
+| Frontend | React + Vite + TypeScript, Apollo Client | React with Redux |
+| UI library | Ant Design 5 only | Ant Design and Bootstrap |
+| i18n | react-i18next, English and German | French only |
+| API | NestJS with GraphQL (Apollo, code-first); REST only for health and readiness ([ADR-001](decisions/ADR-001-graphql-nestjs.md)) | REST with Node.js and Express |
+| Database | PostgreSQL 16, shared database with row-level security ([ADR-003](decisions/ADR-003-multi-tenancy.md)) | MongoDB |
+| Database access | Prisma ([ADR-002](decisions/ADR-002-orm.md)) | Mongoose |
+| Validation | zod (TypeScript), pydantic (Python) | — |
+| Auth | Server-side sessions stored in PostgreSQL, httpOnly cookie ([ADR-005](decisions/ADR-005-auth.md)) | Login with admin and user roles |
+| ML | Python FastAPI matcher service with multilingual text embeddings; k-means as baseline ([ADR-004](decisions/ADR-004-matcher-service.md)) | Python (scikit-learn), k-means |
+| Tests | Jest (API), Vitest + Testing Library (web), pytest (matcher), later Playwright (end to end) | — |
+| Monorepo | pnpm workspaces | — |
+| Local setup | Docker Compose | — |
+| CI | GitHub Actions | — |
+| Hosting | To be decided before Sprint 1; client and API on the same site | — |
+
+More detail: [architecture overview](architecture.md).
+
+If this table and an ADR disagree, the ADR wins.
+
 ## 4. Users and personas
 
 | Persona | Typical role | Device | What they need |
@@ -194,7 +220,7 @@ The same rule applies to other standards and regulations (for example NIS2): lin
 
 ## 11. Glossary
 
-The English term is the one used in this charter, in the code and in the English interface. The German term is used in the German interface. The French column gives the term used in the thesis; terms marked † did not exist in the thesis, and the French is only a translation aid.
+The English term is the one used in this charter, in the code and in the English interface. The German term is used in the German interface. The French column gives the term used in the thesis; terms marked † did not exist in the thesis (checked against section 2), and the French is only a translation aid. Unmarked terms name something the thesis had, even where Gapwise changes its meaning (for example theme and theme weight).
 
 | English | Deutsch | Français (thesis) | Definition |
 |---|---|---|---|
@@ -203,14 +229,14 @@ The English term is the one used in this charter, in the code and in the English
 | Audit | Audit | Audit | One audit within a mission (for example a technical or organisational audit), with a type, scope, date and status. Findings are recorded per audit. |
 | Finding | Feststellung | Constat | A weakness or non-conformity found during an audit, with a description, the impacted asset, likelihood, impact, risk score, severity and status. |
 | Control | Control (Anhang-A-Maßnahme) | Contrôle | One of the 93 controls in ISO/IEC 27001:2022 Annex A, stored as number, title and our own summary. |
-| Theme | Thema | Famille (2013) † | One of the 4 groups of Annex A controls in the 2022 version: organizational, people, physical, technological. The thesis used the 2013 families and categories instead. |
+| Theme | Thema | Famille (2013) | One of the 4 groups of Annex A controls in the 2022 version: organizational, people, physical, technological. The thesis used the 2013 families and categories instead. |
 | Mapping | Zuordnung | Mapping | The link between a finding and one or more controls. A mapping is either suggested by the matcher service or added by hand, and only counts once an auditor confirms it. |
 | Maturity level | Reifegrad | Niveau de maturité † | A level from 0 to 5 for one control in one mission: 0 non-existent, 1 initial, 2 repeatable, 3 defined, 4 managed, 5 optimised. |
 | Current level | Ist-Reifegrad | Niveau actuel † | The maturity level a control has today, as assessed by an auditor. |
 | Target level | Ziel-Reifegrad | Niveau cible † | The maturity level the organisation wants to reach for a control. |
 | Gap | Lücke | Écart † | Target level − current level for a control. |
 | Maturity score | Reifegradwert | Score de maturité | The average maturity of a theme (its assessed controls), or the weighted average of the themes for the whole mission. Unassessed controls are excluded. In the thesis, it was a score per finding. |
-| Theme weight | Themengewichtung | Coefficient † | The weight of a theme in the overall maturity score, set per organisation (equal by default). It replaces the thesis's coefficients. |
+| Theme weight | Themengewichtung | Coefficient | The weight of a theme in the overall maturity score, set per organisation (equal by default). It replaces the thesis's coefficients. |
 | Likelihood | Eintrittswahrscheinlichkeit | Probabilité † | How likely it is that a finding leads to an incident, on a scale from 1 to 4. |
 | Impact | Auswirkung | Impact † | How much damage an incident caused by the finding would do, on a scale from 1 to 4. |
 | Risk score | Risikowert | Score | Likelihood × impact, from 1 to 16, calculated by the API and never typed in. In the thesis, the auditor typed a score from 1 to 4. |
