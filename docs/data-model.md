@@ -177,3 +177,335 @@ Cardinalities in words:
 - A security project can cover many findings, from any audit or mission of the same organisation, and a finding can be covered by many security projects (`project_finding`).
 - A security project has many tasks.
 
+## 3. Entities
+
+Each table lists: column, PostgreSQL type, whether it can be null, the default, and constraints or notes. `created_at` and `updated_at` follow the [naming conventions](#naming-conventions) and are only listed where they differ. "Tenant table: yes" means the [tenant rule](#the-tenant-rule) applies.
+
+### 3.1 organization
+
+An organisation (tenant). Global table: its `id` **is** the tenant id. The table name uses American spelling; the glossary word is "organisation".
+
+| Column | Type | Null | Default | Constraint / notes |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | no | `gen_random_uuid()` | Primary key. This value is what `app.org_id` holds. |
+| `name` | `varchar(200)` | no | | `CHECK (length(trim(name)) > 0)` |
+| `viewers_can_see_budgets` | `boolean` | no | `false` | Organisation setting: `viewer` members see budgets (charter, section 5). |
+| `created_at`, `updated_at` | `timestamptz` | no | `now()` | |
+
+Indexes: primary key only.
+
+RLS: `organization_tenant` (`id` equals the current organisation; all commands) and `organization_member` (`SELECT` only: organisations the current user has a membership in, for the organisation switcher; see [section 5](#5-multi-tenancy-and-rls)).
+
+### 3.2 user
+
+A person who can log in. Global table: one account for all organisations. `user` is a reserved word in PostgreSQL, so raw SQL must always write `"user"` (Prisma quotes it automatically).
+
+| Column | Type | Null | Default | Constraint / notes |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | no | `gen_random_uuid()` | Primary key |
+| `email` | `varchar(320)` | no | | Personal data. Unique ignoring case (see indexes). Never written to logs or `audit_log`. |
+| `display_name` | `varchar(200)` | no | | Personal data. `CHECK (length(trim(display_name)) > 0)` |
+| `password_hash` | `text` | no | | Hash from argon2id or bcrypt (chosen in the auth ticket). Never returned by the API. |
+| `preferred_language` | `ui_language` | no | `'en'` | `en` or `de` |
+| `disabled_at` | `timestamptz` | yes | | Set when the account is disabled; disabled users cannot log in. |
+| `created_at`, `updated_at` | `timestamptz` | no | `now()` | |
+
+Indexes:
+
+- `user_email_key` unique on `lower(email)`: one account per email address, whatever the letter case. Also used at login.
+
+RLS: none (global table). The API only shows users through a membership of the current organisation.
+
+### 3.3 membership
+
+A user's membership in one organisation, with exactly one role. Tenant table: yes.
+
+| Column | Type | Null | Default | Constraint / notes |
+| --- | --- | --- | --- | --- |
+| `organization_id` | `uuid` | no | | Primary key part. FK → `organization(id)` `ON DELETE CASCADE` |
+| `user_id` | `uuid` | no | | Primary key part. FK → `"user"(id)` `ON DELETE CASCADE` |
+| `role` | `membership_role` | no | | `admin`, `auditor` or `viewer` |
+| `created_at`, `updated_at` | `timestamptz` | no | `now()` | |
+
+Primary key `(organization_id, user_id)`: one membership per user per organisation.
+
+Indexes:
+
+- Primary key `(organization_id, user_id)`: the member list of an organisation, and the role check on every request.
+- `membership_user_idx` on `(user_id)`: **the one exception to the tenant index rule.** The organisation switcher and login must list the organisations of one user across all organisations, so this query cannot start with `organization_id`. RLS still applies.
+
+RLS: `membership_tenant` (all commands) and `membership_self` (`SELECT` only, rows where `user_id` is the current user, see [section 5](#5-multi-tenancy-and-rls)).
+
+### 3.4 mission
+
+An assessment engagement for one organisation. Tenant table: yes.
+
+| Column | Type | Null | Default | Constraint / notes |
+| --- | --- | --- | --- | --- |
+| `organization_id` | `uuid` | no | | Primary key part. FK → `organization(id)` |
+| `id` | `uuid` | no | `gen_random_uuid()` | Primary key part |
+| `name` | `varchar(200)` | no | | `CHECK (length(trim(name)) > 0)` |
+| `objectives` | `text` | yes | | |
+| `scope` | `text` | yes | | |
+| `start_date` | `date` | no | | |
+| `end_date` | `date` | no | | `CHECK (end_date >= start_date)`. The thesis stored a duration; Gapwise stores the end date and calculates the duration. |
+| `status` | `mission_status` | no | `'planned'` | |
+| `closed_at` | `timestamptz` | yes | | Set when the mission is closed. `CHECK ((status = 'closed') = (closed_at IS NOT NULL))`. Starts the [freeze](#freeze). |
+| `created_by_id` | `uuid` | no | | FK → `"user"(id)` |
+| `created_at`, `updated_at` | `timestamptz` | no | `now()` | |
+
+Indexes:
+
+- Primary key `(organization_id, id)`.
+- `mission_org_status_start_idx` on `(organization_id, status, start_date DESC)`: the mission list, filtered by status and sorted by date.
+- `mission_org_closed_idx` on `(organization_id, closed_at)` `WHERE closed_at IS NOT NULL`: the [trend](#trend) across closed missions.
+
+RLS: `mission_tenant`.
+
+### 3.5 audit
+
+One audit within a mission. Tenant table: yes.
+
+| Column | Type | Null | Default | Constraint / notes |
+| --- | --- | --- | --- | --- |
+| `organization_id` | `uuid` | no | | Primary key part. FK → `organization(id)` |
+| `id` | `uuid` | no | `gen_random_uuid()` | Primary key part |
+| `mission_id` | `uuid` | no | | FK `(organization_id, mission_id)` → `mission(organization_id, id)` `ON DELETE CASCADE` |
+| `type` | `audit_type` | no | | |
+| `scope` | `text` | yes | | |
+| `audit_date` | `date` | no | | The audit's date. Named `audit_date` because `date` is a type name. |
+| `reference` | `varchar(100)` | yes | | Optional reference text, as in the thesis. |
+| `status` | `audit_status` | no | `'planned'` | |
+| `created_at`, `updated_at` | `timestamptz` | no | `now()` | |
+
+Indexes:
+
+- Primary key `(organization_id, id)`.
+- `audit_org_mission_date_idx` on `(organization_id, mission_id, audit_date)`: the audits of a mission, in date order. Also serves the foreign key.
+
+RLS: `audit_tenant`.
+
+### 3.6 finding
+
+A weakness or non-conformity found during an audit (the thesis's "constat"). Tenant table: yes.
+
+| Column | Type | Null | Default | Constraint / notes |
+| --- | --- | --- | --- | --- |
+| `organization_id` | `uuid` | no | | Primary key part. FK → `organization(id)` |
+| `id` | `uuid` | no | `gen_random_uuid()` | Primary key part |
+| `audit_id` | `uuid` | no | | FK `(organization_id, audit_id)` → `audit(organization_id, id)` `ON DELETE CASCADE` |
+| `title` | `varchar(200)` | no | | The thesis called this the vulnerability name. `CHECK (length(trim(title)) > 0)` |
+| `description` | `text` | yes | | Never copied into `audit_log` or logs. |
+| `impacted_asset` | `varchar(200)` | yes | | |
+| `likelihood` | `smallint` | no | | `CHECK (likelihood BETWEEN 1 AND 4)` |
+| `impact` | `smallint` | no | | `CHECK (impact BETWEEN 1 AND 4)` |
+| `risk_score` | `smallint` | no | generated | `GENERATED ALWAYS AS (likelihood * impact) STORED`, `CHECK (risk_score BETWEEN 1 AND 16)`. See [section 6](#6-risk-model). |
+| `severity` | `severity` | no | generated | `GENERATED ALWAYS AS (severity_for_risk_score(likelihood * impact)) STORED`. See [severity bands](#severity-bands). |
+| `priority` | `finding_priority` | no | `'medium'` | Set by the auditor; independent of the risk score. |
+| `status` | `finding_status` | no | `'open'` | |
+| `created_by_id` | `uuid` | no | | FK → `"user"(id)` |
+| `created_at`, `updated_at` | `timestamptz` | no | `now()` | |
+
+Indexes:
+
+- Primary key `(organization_id, id)`.
+- `finding_org_audit_idx` on `(organization_id, audit_id)`: the findings of an audit. Also serves the foreign key.
+- `finding_org_status_severity_idx` on `(organization_id, status, severity)`: dashboards (findings by severity and status), the "findings without a project" filter and the [cap rule](#cap-rule).
+
+RLS: `finding_tenant`.
+
+### 3.7 control
+
+One ISO/IEC 27001:2022 Annex A control. **Global table**: the same 93 rows for every organisation, loaded by the seed in GRC-7. No `organization_id`, no RLS. Contains only numbers, titles and our own summaries ([ADR-006](decisions/ADR-006-iso-content.md)).
+
+| Column | Type | Null | Default | Constraint / notes |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | no | `gen_random_uuid()` | Primary key |
+| `catalogue_version` | `varchar(30)` | no | `'ISO27001:2022'` | |
+| `number` | `varchar(10)` | no | | For example `5.1`, `8.34`. `CHECK (number ~ '^[5-8]\.[0-9]{1,2}$')` |
+| `theme` | `theme` | no | | |
+| `title_en` | `varchar(200)` | no | | Control title |
+| `title_de` | `varchar(200)` | no | | Control title in German |
+| `summary_en` | `text` | no | | Our own summary, one or two sentences. `CHECK (length(trim(summary_en)) > 0)` |
+| `summary_de` | `text` | no | | Our own summary in German. `CHECK (length(trim(summary_de)) > 0)` |
+| `sort_order` | `smallint` | no | | Display order within the catalogue |
+| `created_at`, `updated_at` | `timestamptz` | no | `now()` | |
+
+Indexes:
+
+- `control_version_number_key` unique on `(catalogue_version, number)`: one row per control number per catalogue version; the seed uses it to stay idempotent.
+- `control_theme_idx` on `(theme, sort_order)`: the catalogue grouped by theme.
+
+Privileges: the application role may only `SELECT` this table.
+
+### 3.8 finding_control
+
+The **mapping** between a finding and a control (glossary: mapping). A row is either suggested by the matcher service or added by hand, and only counts once an auditor confirms it. Tenant table: yes.
+
+| Column | Type | Null | Default | Constraint / notes |
+| --- | --- | --- | --- | --- |
+| `organization_id` | `uuid` | no | | Primary key part. FK → `organization(id)` |
+| `id` | `uuid` | no | `gen_random_uuid()` | Primary key part |
+| `finding_id` | `uuid` | no | | FK `(organization_id, finding_id)` → `finding(organization_id, id)` `ON DELETE CASCADE` |
+| `control_id` | `uuid` | no | | FK → `control(id)` (global) |
+| `source` | `mapping_source` | no | | `suggested` (matcher service) or `manual` (added by an auditor) |
+| `status` | `mapping_status` | no | | `pending`, `confirmed` or `rejected`. `CHECK (source = 'suggested' OR status = 'confirmed')`: a manual mapping is confirmed when it is added. |
+| `similarity_score` | `numeric(4,3)` | yes | | `CHECK (similarity_score BETWEEN 0 AND 1)`. `CHECK ((source = 'suggested') = (similarity_score IS NOT NULL))` |
+| `matcher_model` | `varchar(100)` | yes | | Model name returned by the matcher service, for later evaluation. `CHECK ((source = 'suggested') = (matcher_model IS NOT NULL))` |
+| `reviewed_by_id` | `uuid` | yes | | FK → `"user"(id)`. The card calls this "confirmed by"; it is named `reviewed_by_id` because it also records who rejected a suggestion. |
+| `reviewed_at` | `timestamptz` | yes | | `CHECK ((status = 'pending') = (reviewed_at IS NULL))` and `CHECK ((reviewed_at IS NULL) = (reviewed_by_id IS NULL))` |
+| `created_at`, `updated_at` | `timestamptz` | no | `now()` | |
+
+Rejected suggestions are kept (not deleted), so the matcher's quality can be measured later.
+
+Indexes:
+
+- Primary key `(organization_id, id)`.
+- `finding_control_org_finding_control_key` unique on `(organization_id, finding_id, control_id)`: a control is mapped to a finding at most once.
+- `finding_control_org_control_status_idx` on `(organization_id, control_id, status)`: the [cap rule](#cap-rule) (open findings confirmed for a control) and "findings per control".
+
+RLS: `finding_control_tenant`.
+
+### 3.9 control_assessment
+
+The **maturity level** of one control in one mission: current level, target level and gap (glossary: maturity level, current level, target level, gap). A row exists only for an **assessed** control. Tenant table: yes.
+
+| Column | Type | Null | Default | Constraint / notes |
+| --- | --- | --- | --- | --- |
+| `organization_id` | `uuid` | no | | Primary key part. FK → `organization(id)` |
+| `id` | `uuid` | no | `gen_random_uuid()` | Primary key part |
+| `mission_id` | `uuid` | no | | FK `(organization_id, mission_id)` → `mission(organization_id, id)` `ON DELETE CASCADE` |
+| `control_id` | `uuid` | no | | FK → `control(id)` (global) |
+| `current_level` | `smallint` | no | | `CHECK (current_level BETWEEN 0 AND 5)`. Limited by the [cap rule](#cap-rule). |
+| `target_level` | `smallint` | no | | `CHECK (target_level BETWEEN 0 AND 5)` |
+| `gap` | `smallint` | no | generated | `GENERATED ALWAYS AS (target_level - current_level) STORED`. From −5 to 5; negative means the control is above its target. |
+| `comment` | `text` | yes | | Free text, for example where the evidence can be found. |
+| `assessed_by_id` | `uuid` | no | | FK → `"user"(id)`. Only who assessed it; maturity is not per user. |
+| `assessed_at` | `timestamptz` | no | `now()` | |
+| `created_at`, `updated_at` | `timestamptz` | no | `now()` | |
+
+Indexes:
+
+- Primary key `(organization_id, id)`.
+- `control_assessment_org_mission_control_key` unique on `(organization_id, mission_id, control_id)`: **one assessment per mission and control**.
+- `control_assessment_org_control_idx` on `(organization_id, control_id)`: the history of one control across missions (trend, suggestions for a new mission).
+
+RLS: `control_assessment_tenant`. Trigger: `control_assessment_freeze_guard` (see [freeze](#freeze)).
+
+### 3.10 theme_weight
+
+The weight of each theme in the overall maturity score, per organisation (glossary: theme weight). Replaces the thesis's coefficients. Tenant table: yes.
+
+| Column | Type | Null | Default | Constraint / notes |
+| --- | --- | --- | --- | --- |
+| `organization_id` | `uuid` | no | | Primary key part. FK → `organization(id)` `ON DELETE CASCADE` |
+| `theme` | `theme` | no | | Primary key part |
+| `weight` | `numeric(4,2)` | no | `1.00` | `CHECK (weight >= 0 AND weight <= 10)`. The API refuses a change that would make all four weights 0. |
+| `created_at`, `updated_at` | `timestamptz` | no | `now()` | |
+
+Primary key `(organization_id, theme)`: one weight per theme. Four rows with weight `1.00` are created with every organisation (equal weights by default). Only `admin` can change them.
+
+Indexes: primary key only.
+
+RLS: `theme_weight_tenant`.
+
+### 3.11 security_project
+
+A piece of security work owned by the organisation (glossary: security project). Tenant table: yes.
+
+| Column | Type | Null | Default | Constraint / notes |
+| --- | --- | --- | --- | --- |
+| `organization_id` | `uuid` | no | | Primary key part. FK → `organization(id)` |
+| `id` | `uuid` | no | `gen_random_uuid()` | Primary key part |
+| `title` | `varchar(200)` | no | | `CHECK (length(trim(title)) > 0)` |
+| `description` | `text` | yes | | |
+| `source` | `project_source` | no | | `finding`, `incident`, `committee` or `other` |
+| `source_reference` | `varchar(200)` | yes | | For example an incident number or the date of a committee meeting. `CHECK (source NOT IN ('incident', 'committee') OR coalesce(length(trim(source_reference)), 0) > 0)` |
+| `owner_id` | `uuid` | no | | FK → `"user"(id)`. Must be a member of the organisation (checked by the API). |
+| `start_date` | `date` | yes | | |
+| `due_date` | `date` | yes | | `CHECK (due_date IS NULL OR start_date IS NULL OR due_date >= start_date)` |
+| `status` | `project_status` | no | `'planned'` | |
+| `cancel_reason` | `text` | yes | | `CHECK (status <> 'cancelled' OR coalesce(length(trim(cancel_reason)), 0) > 0)` |
+| `planned_budget` | `numeric(12,2)` | yes | | EUR. `CHECK (planned_budget >= 0)` |
+| `archived_at` | `timestamptz` | yes | | Archived projects are hidden from lists but kept. |
+| `created_at`, `updated_at` | `timestamptz` | no | `now()` | |
+
+Indexes:
+
+- Primary key `(organization_id, id)`.
+- `security_project_org_status_due_idx` on `(organization_id, status, due_date)`: project list filtered by status, and overdue projects.
+- `security_project_org_owner_idx` on `(organization_id, owner_id)`: filter by owner.
+
+RLS: `security_project_tenant`.
+
+### 3.12 project_finding
+
+Links a security project to the findings it covers. Many-to-many, across audits and missions of the same organisation. Tenant table: yes. Link rows are never updated, so there is no `updated_at`.
+
+| Column | Type | Null | Default | Constraint / notes |
+| --- | --- | --- | --- | --- |
+| `organization_id` | `uuid` | no | | Primary key part. FK → `organization(id)` |
+| `project_id` | `uuid` | no | | Primary key part. FK `(organization_id, project_id)` → `security_project(organization_id, id)` `ON DELETE CASCADE` |
+| `finding_id` | `uuid` | no | | Primary key part. FK `(organization_id, finding_id)` → `finding(organization_id, id)` `ON DELETE CASCADE` |
+| `created_at` | `timestamptz` | no | `now()` | |
+
+The composite foreign keys make it impossible to link a project and a finding of different organisations.
+
+Indexes:
+
+- Primary key `(organization_id, project_id, finding_id)`: the findings of a project; a finding is linked to a project at most once.
+- `project_finding_org_finding_idx` on `(organization_id, finding_id)`: the projects of a finding, and the "findings without a project" filter.
+
+RLS: `project_finding_tenant`.
+
+### 3.13 project_task
+
+One step of a security project (glossary: task). A task linked through its project to a finding is a remediation action. Tenant table: yes.
+
+| Column | Type | Null | Default | Constraint / notes |
+| --- | --- | --- | --- | --- |
+| `organization_id` | `uuid` | no | | Primary key part. FK → `organization(id)` |
+| `id` | `uuid` | no | `gen_random_uuid()` | Primary key part |
+| `project_id` | `uuid` | no | | FK `(organization_id, project_id)` → `security_project(organization_id, id)` `ON DELETE CASCADE` |
+| `title` | `varchar(200)` | no | | `CHECK (length(trim(title)) > 0)` |
+| `owner_id` | `uuid` | yes | | FK → `"user"(id)`. Null while unassigned. Must be a member of the organisation (checked by the API). |
+| `due_date` | `date` | yes | | |
+| `status` | `task_status` | no | `'todo'` | |
+| `position` | `integer` | no | | Order within the project. `CHECK (position >= 0)` |
+| `planned_cost` | `numeric(12,2)` | no | `0` | EUR. `CHECK (planned_cost >= 0)` |
+| `actual_cost` | `numeric(12,2)` | no | `0` | EUR. `CHECK (actual_cost >= 0)` |
+| `done_at` | `timestamptz` | yes | | Set by the API when the task becomes `done`, cleared when it is reopened. `CHECK ((status = 'done') = (done_at IS NOT NULL))` |
+| `created_at`, `updated_at` | `timestamptz` | no | `now()` | |
+
+Indexes:
+
+- Primary key `(organization_id, id)`.
+- `project_task_org_project_position_idx` on `(organization_id, project_id, position)`: the tasks of a project in order; also used for progress and budget sums.
+- `project_task_org_owner_status_idx` on `(organization_id, owner_id, status)`: "my tasks".
+- `project_task_org_open_due_idx` on `(organization_id, due_date)` `WHERE status IN ('todo', 'in_progress')`: overdue tasks.
+
+RLS: `project_task_tenant`.
+
+## 4. Enums
+
+All enums are PostgreSQL enum types. Adding a value needs a migration; values are never renamed or removed without a migration that moves the data first. The interface shows translated labels (EN and DE), never the raw value.
+
+| Enum type | Values | Used in |
+| --- | --- | --- |
+| `membership_role` | `admin`, `auditor`, `viewer` | `membership.role` |
+| `mission_status` | `planned`, `in_progress`, `closed` | `mission.status` |
+| `audit_type` | `organizational`, `technical`, `physical`, `other` | `audit.type` |
+| `audit_status` | `planned`, `in_progress`, `done` | `audit.status` |
+| `finding_status` | `open`, `in_progress`, `resolved` | `finding.status`. "Open" in the [cap rule](#cap-rule) means `open` or `in_progress`. |
+| `finding_priority` | `low`, `medium`, `high` | `finding.priority` |
+| `severity` | `low`, `medium`, `high`, `critical` | `finding.severity` (generated, see [severity bands](#severity-bands)) |
+| `mapping_source` | `suggested`, `manual` | `finding_control.source` |
+| `mapping_status` | `pending`, `confirmed`, `rejected` | `finding_control.status` |
+| `theme` | `organizational`, `people`, `physical`, `technological` | `control.theme`, `theme_weight.theme` |
+| `project_source` | `finding`, `incident`, `committee`, `other` | `security_project.source` |
+| `project_status` | `planned`, `in_progress`, `on_hold`, `done`, `cancelled` | `security_project.status` |
+| `task_status` | `todo`, `in_progress`, `done`, `cancelled` | `project_task.status` |
+| `ui_language` | `en`, `de` | `user.preferred_language` |
+
+Status rules that need other rows (for example "a project can only be `done` when all its tasks are done or cancelled") are enforced by the API and return `CONFLICT`.
+
