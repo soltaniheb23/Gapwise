@@ -1,0 +1,8 @@
+{
+  // Used by `pnpm build`: emits JavaScript and declarations to dist, without tests.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": []
+  },
+  "exclude": ["src/**/*.test.ts"]
+}

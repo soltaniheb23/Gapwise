@@ -1,0 +1,10 @@
+{
+  // Used by typecheck, ESLint and the editor: source and tests.
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist",
+    "types": ["node"]
+  },
+  "include": ["src"]
+}
