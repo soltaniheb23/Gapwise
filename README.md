@@ -1,1 +1,7 @@
 # Gapwise
+
+Gapwise is a multi-tenant web platform for cyber governance, risk and compliance (GRC). It helps IT security consultants and auditors run gap assessments against ISO/IEC 27001:2022 for small and medium-sized organisations: they plan missions, record findings, map each finding to Annex A controls with the help of machine-learning suggestions, and measure maturity per control and per theme. Gapwise also follows the security projects that fix the findings, with tasks, progress and budget.
+
+**Status:** planning (Sprint 0)
+
+Read the [project charter](docs/charter.md) for the goal, users, roles, scope and glossary.
