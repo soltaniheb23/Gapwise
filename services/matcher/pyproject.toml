@@ -1,0 +1,40 @@
+[project]
+name = "gapwise-matcher"
+version = "0.0.0"
+description = "Gapwise matcher service: suggests ISO/IEC 27001:2022 controls for a finding (placeholder until GRC-9)."
+readme = "README.md"
+requires-python = ">=3.12"
+# All rights reserved: see LICENSE at the repository root.
+classifiers = ["Private :: Do Not Upload"]
+dependencies = []
+
+[dependency-groups]
+dev = [
+  "pytest>=9.2,<10",
+  "ruff>=0.17.6,<0.18",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = [
+  "E",   # pycodestyle errors
+  "W",   # pycodestyle warnings
+  "F",   # pyflakes
+  "I",   # isort (import order)
+  "B",   # flake8-bugbear (likely bugs)
+  "UP",  # pyupgrade (modern syntax for the target version)
+  "SIM", # flake8-simplify
+]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+line-ending = "lf"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

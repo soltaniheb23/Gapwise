@@ -1,0 +1,44 @@
+{
+  // Shared TypeScript settings. Every TS package extends this file in its own tsconfig.json.
+  "compilerOptions": {
+    // Language and modules: modern Node.js ESM. The web app (GRC-10) overrides
+    // module/moduleResolution with "preserve"/"bundler" for Vite.
+    "target": "ES2023",
+    "lib": ["ES2023"],
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "moduleDetection": "force",
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "resolveJsonModule": true,
+
+    // Workspace packages export their TypeScript source under this condition
+    // (see packages/shared/package.json), so typecheck works without building first.
+    "customConditions": ["@gapwise/source"],
+
+    // Strictness.
+    "strict": true,
+    // Array and record access can return undefined: catches missing-element bugs.
+    "noUncheckedIndexedAccess": true,
+    // Overriding a base class method must be marked with "override".
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "noImplicitReturns": true,
+    "noPropertyAccessFromIndexSignature": true,
+    "useUnknownInCatchVariables": true,
+    "forceConsistentCasingInFileNames": true,
+    // exactOptionalPropertyTypes is OFF on purpose: NestJS, Prisma, Apollo and
+    // Ant Design types often pass `undefined` to optional properties, and the flag
+    // would force workarounds in generated and framework code for little gain.
+    "exactOptionalPropertyTypes": false,
+
+    // Speed: do not type-check .d.ts files of dependencies.
+    "skipLibCheck": true,
+
+    // Output defaults (packages that build set outDir/rootDir).
+    "declaration": true,
+    "declarationMap": true,
+    "sourceMap": true,
+    "newLine": "lf"
+  }
+}
