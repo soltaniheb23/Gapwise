@@ -509,3 +509,230 @@ All enums are PostgreSQL enum types. Adding a value needs a migration; values ar
 
 Status rules that need other rows (for example "a project can only be `done` when all its tasks are done or cancelled") are enforced by the API and return `CONFLICT`.
 
+## 6. Risk model
+
+A finding's risk is rated with two values, aligned with the 4×4 matrix of BSI-Standard 200-3:
+
+- **Likelihood** (`finding.likelihood`): 1 to 4.
+- **Impact** (`finding.impact`): 1 to 4.
+- **Risk score** (`finding.risk_score`): likelihood × impact, so 1 to 16. Possible values: 1, 2, 3, 4, 6, 8, 9, 12, 16.
+
+The risk score is **calculated, never typed in**. The thesis's typed score from 1 to 4 is gone.
+
+### Generated column, not API calculation
+
+`risk_score` is a **stored generated column**: `GENERATED ALWAYS AS (likelihood * impact) STORED`, with `CHECK (risk_score BETWEEN 1 AND 16)`.
+
+Why a generated column instead of a value the API calculates and writes:
+
+- The database guarantees the value is always right: nobody (not the API, not a migration, not a manual fix) can store a risk score that does not match likelihood and impact. PostgreSQL refuses any attempt to write the column.
+- It can be indexed, sorted and filtered like a normal column (dashboards, heat map).
+- The API still exposes it as a read-only field; there is no input field for it.
+
+The `CHECK` is redundant with the inputs' own checks, but it documents the range and protects against a later change of the formula.
+
+### Severity bands
+
+Severity groups risk scores into four bands:
+
+| Risk score | Severity |
+| --- | --- |
+| 1–3 | `low` |
+| 4–6 | `medium` |
+| 8–9 | `high` |
+| 12–16 | `critical` |
+
+**The bands live in one place: the SQL function `severity_for_risk_score`**, created in a migration:
+
+```sql
+CREATE FUNCTION severity_for_risk_score(score smallint) RETURNS severity
+  LANGUAGE sql IMMUTABLE PARALLEL SAFE
+  AS $$
+    SELECT CASE
+      WHEN score <= 3 THEN 'low'
+      WHEN score <= 6 THEN 'medium'
+      WHEN score <= 9 THEN 'high'
+      ELSE 'critical'
+    END::severity
+  $$;
+```
+
+- `finding.severity` is a stored generated column that calls it: `GENERATED ALWAYS AS (severity_for_risk_score(likelihood * impact)) STORED`. (A generated column cannot refer to another generated column, so it repeats `likelihood * impact`.)
+- The API reads the bands for the UI (the colours of the 4×4 picker and the legend) by calling the same function for the scores 1 to 16. Neither the API nor the web client hard-codes the bands.
+- **To change the bands:** one migration replaces the function (`CREATE OR REPLACE FUNCTION`) and then recalculates the stored values with `UPDATE finding SET likelihood = likelihood;`. Stored generated columns are only recalculated when a row is written, so this step is required.
+
+## 7. Maturity model
+
+### Where maturity lives
+
+Maturity is assessed **per control, per mission**: one `control_assessment` row per mission and control, made unique by `(organization_id, mission_id, control_id)`. It is **not** stored per audit, per finding or per user; the user is only stored as `assessed_by_id`.
+
+A control without a row is **unassessed**.
+
+### Levels
+
+| Level | Name |
+| --- | --- |
+| 0 | Non-existent |
+| 1 | Initial |
+| 2 | Repeatable |
+| 3 | Defined |
+| 4 | Managed |
+| 5 | Optimised |
+
+Each assessed control has a **current level** and a **target level** (both 0–5). **Gap = target level − current level** (`control_assessment.gap`, a generated column).
+
+### Cap rule
+
+**A control linked to an open finding of severity `high` or `critical` cannot have a current level above 2.**
+
+"Linked" means a `finding_control` row with status `confirmed`. "Open" means finding status `open` or `in_progress` (not `resolved`). The finding may come from any audit or mission of the same organisation: a weakness does not go away because a new mission started.
+
+How it is enforced:
+
+- **In the API, inside the same transaction as the write.** Before saving a `current_level` above 2, the API checks:
+
+  ```sql
+  SELECT EXISTS (
+    SELECT 1
+    FROM finding_control fc
+    JOIN finding f ON f.organization_id = fc.organization_id AND f.id = fc.finding_id
+    WHERE fc.control_id = $1
+      AND fc.status = 'confirmed'
+      AND f.status IN ('open', 'in_progress')
+      AND f.severity IN ('high', 'critical'));
+  ```
+
+  RLS limits this to the current organisation. If it is true, the API refuses the write with `CONFLICT` and the code `MATURITY_CAPPED`, and the UI explains why and lists the findings.
+- **Against races,** the writes that can break the rule (saving an assessment, confirming a mapping, raising a finding's likelihood or impact, reopening a finding) take a transaction-level advisory lock on the organisation and control (`pg_advisory_xact_lock`) before checking. Two such transactions on the same control then run one after the other.
+- **Why not a `CHECK` constraint:** a `CHECK` can only look at the row being written. The cap depends on other rows in other tables (`finding_control`, `finding`), and PostgreSQL does not allow subqueries in `CHECK` constraints. A trigger could do it, but it would hide a business rule in the database, give a poor error message, and still need locking. The API check is explicit, tested, and returns a clear error code.
+
+When a new confirmed mapping or a higher severity puts an **existing** assessment above the cap, nothing is changed silently: the UI marks the assessment as "above cap" and asks the auditor to reassess it. See [open questions](#11-open-questions).
+
+### Freeze
+
+When a mission is closed (`mission.status = 'closed'`, `mission.closed_at` set), its assessments become **read-only**:
+
+- **API rule:** every write to `control_assessment` checks that its mission is not closed and returns `CONFLICT` (`MISSION_CLOSED`).
+- **Database safeguard:** a trigger refuses any insert, update or delete of an assessment of a closed mission, even if the API check is missing:
+
+  ```sql
+  CREATE FUNCTION control_assessment_freeze_guard() RETURNS trigger
+    LANGUAGE plpgsql AS $$
+  DECLARE
+    v_org uuid;
+    v_mission uuid;
+  BEGIN
+    IF TG_OP = 'DELETE' THEN
+      v_org := OLD.organization_id; v_mission := OLD.mission_id;
+    ELSE
+      v_org := NEW.organization_id; v_mission := NEW.mission_id;
+    END IF;
+    IF EXISTS (SELECT 1 FROM mission m
+               WHERE m.organization_id = v_org AND m.id = v_mission
+                 AND m.closed_at IS NOT NULL) THEN
+      RAISE EXCEPTION 'mission is closed' USING HINT = 'MISSION_CLOSED';
+    END IF;
+    IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
+    RETURN NEW;
+  END $$;
+
+  CREATE TRIGGER control_assessment_freeze_guard
+    BEFORE INSERT OR UPDATE OR DELETE ON control_assessment
+    FOR EACH ROW EXECUTE FUNCTION control_assessment_freeze_guard();
+  ```
+
+  A trigger is used rather than RLS because RLS would silently hide or skip rows, while a trigger gives a clear error.
+- A mission cannot be closed while one of its assessments is above the cap.
+- **A new mission can start with the previous mission's levels as suggestions:** the API reads the assessments of the organisation's latest closed mission and offers them as starting values. Nothing is copied until the auditor saves each assessment.
+
+### Formulas
+
+All scores are calculated by the API with aggregate SQL queries on read; they are not stored. Displayed values are rounded to 2 decimals.
+
+For one mission:
+
+- **Theme score** of theme *t* = the average `current_level` of the assessed controls of theme *t*.
+  If no control of theme *t* is assessed, the theme is **not assessed** (shown as "not assessed", never as 0).
+- **Overall score** = the weighted average of the assessed themes, using `theme_weight`:
+
+  ```text
+  overall = Σ (weight_t × theme_score_t) / Σ weight_t     (sum over the assessed themes t only)
+  ```
+
+  With the default weights (all 1.00), this is the plain average of the assessed themes' scores.
+- **Unassessed controls are excluded**, not counted as 0.
+- **Every score shows how many controls were assessed:** per theme "*n* of 37 / 8 / 14 / 34", overall "*n* of 93".
+- The same formulas give the target score and the average gap per theme.
+
+These weights replace the thesis's coefficients.
+
+### Worked example
+
+One mission, default weights (1.00 for every theme). Three controls in two themes are assessed:
+
+| Control | Theme | Current level | Target level | Gap |
+| --- | --- | --- | --- | --- |
+| 5.1 | organizational | 3 | 4 | 1 |
+| 5.15 | organizational | 2 | 4 | 2 |
+| 8.5 | technological | 4 | 4 | 0 |
+
+- Organizational: (3 + 2) / 2 = **2.50** (2 of 37 assessed)
+- Technological: 4 / 1 = **4.00** (1 of 34 assessed)
+- People: **not assessed** (0 of 8)
+- Physical: **not assessed** (0 of 14)
+- Overall: (1.00 × 2.50 + 1.00 × 4.00) / (1.00 + 1.00) = **3.25** (3 of 93 assessed)
+
+If the unassessed themes were counted as 0, the overall score would be (2.50 + 4.00 + 0 + 0) / 4 = 1.63: it would look like poor maturity, when the controls were simply not assessed yet. This is the mistake the fixed divisor made in the thesis (see [section 10](#10-thesis-vs-v2)).
+
+If an `admin` sets the technological weight to 2.00: (1.00 × 2.50 + 2.00 × 4.00) / (1.00 + 2.00) = **3.50**.
+
+### Trend
+
+The scores of the organisation's **closed** missions can be compared over time, ordered by `mission.closed_at` (index `mission_org_closed_idx`). Because closed missions are frozen, their theme scores never change.
+
+## 8. Security projects
+
+### Ownership and links
+
+- A security project **belongs to the organisation**, not to a mission (`security_project.organization_id`, no `mission_id`).
+- It can cover findings from **several audits and missions** of the same organisation, through the many-to-many table `project_finding`. A finding can be covered by several security projects.
+- The composite foreign keys of `project_finding` make a link across organisations impossible.
+
+### Source rule
+
+`security_project.source` is one of `finding`, `incident`, `committee`, `other`.
+
+| Source | Rule | Enforced by |
+| --- | --- | --- |
+| `finding` | At least one linked finding (`project_finding`). | The API, in the same transaction that creates the project and its links. Removing the last link of such a project is refused with `CONFLICT`. This needs other rows, so a `CHECK` cannot do it. |
+| `incident`, `committee` | A short reference text in `source_reference` (for example an incident number or a meeting date). | `CHECK` constraint on `security_project`. |
+| `other` | No extra rule. | |
+
+### Progress
+
+**Progress = done tasks / (all tasks − cancelled tasks)**, shown as a percentage. It is **0%** when the project has no tasks, or only cancelled ones. It is calculated by the API on read and never stored.
+
+Example: 5 tasks, of which 2 `done`, 1 `cancelled`, 2 `todo` → 2 / (5 − 1) = **50%**.
+
+A task is **overdue** when its `due_date` is in the past and its status is `todo` or `in_progress`.
+
+### Budget
+
+All amounts are `numeric(12,2)` in **EUR**, never negative, never floating-point numbers. How the API sends them (decimal strings or integer cents) is decided in GRC-17.
+
+| Value | Formula | Stored? |
+| --- | --- | --- |
+| Planned budget | `security_project.planned_budget` | Yes |
+| Spent | Sum of `actual_cost` of the project's tasks | No, calculated |
+| Remaining | Planned budget − spent | No, calculated; empty when there is no planned budget |
+| Forecast | Sum over tasks of (`actual_cost` if the task is `done`, otherwise `planned_cost`) | No, calculated |
+
+Example: planned budget 10,000.00 EUR. Task A is `done` (planned 4,000.00, actual 4,500.00); task B is `in_progress` (planned 3,000.00, actual 1,000.00); task C is `todo` (planned 2,000.00, actual 0.00).
+
+- Spent = 4,500.00 + 1,000.00 + 0.00 = **5,500.00**
+- Remaining = 10,000.00 − 5,500.00 = **4,500.00**
+- Forecast = 4,500.00 + 3,000.00 + 2,000.00 = **9,500.00** (within the planned budget)
+
+The API warns when the forecast or the spent amount exceeds the planned budget. A `viewer` sees amounts only when `organization.viewers_can_see_budgets` is true.
+
