@@ -1,7 +1,7 @@
 # Gapwise – Project charter
 
 | | |
-|---|---|
+| --- | --- |
 | Ticket | GRC-2 Project charter, roles and glossary |
 | Board | <https://trello.com/b/GwFFzWPV> |
 | Status | Planning (Sprint 0) |
@@ -52,7 +52,7 @@ The name comes from "gap assessment".
 "—" means the thesis facts in section 2 do not say.
 
 | Layer | Gapwise | Thesis |
-|---|---|---|
+| --- | --- | --- |
 | Language | TypeScript (strict) for the API, web client and shared package; Python only for the matcher service | JavaScript; Python for the k-means experiment |
 | Frontend | React + Vite + TypeScript, Apollo Client | React with Redux |
 | UI library | Ant Design 5 only | Ant Design and Bootstrap |
@@ -76,7 +76,7 @@ If this table and an ADR disagree, the ADR wins.
 ## 4. Users and personas
 
 | Persona | Typical role | Device | What they need |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | **Auditor / consultant** (main user) | `auditor` | Laptop | Fast data entry during and after interviews: create missions and audits, record findings, confirm the suggested controls, assess maturity, and plan security projects. |
 | **Client manager** | `viewer` | Often a tablet | A dashboard they understand in 10 seconds: overall maturity, maturity per theme, open critical findings, overdue tasks. |
 | **Task owner** in the client's IT team | `viewer` (owner of tasks) | Laptop or phone | Only "my tasks": see what is assigned to them, when it is due, and update its status. |
@@ -92,7 +92,7 @@ Gapwise has three roles. A role is always given **per organisation**, through a 
 - **`viewer`** has read-only access. Typical viewers are the client's management and the audited team.
 
 | Action | `admin` | `auditor` | `viewer` | Note |
-|---|:-:|:-:|:-:|---|
+| --- | :-: | :-: | :-: | --- |
 | Manage users (invite, change role, remove) | ✅ | ❌ | ❌ | Only within the admin's own organisation. |
 | Change organisation settings | ✅ | ❌ | ❌ | For example theme weights and "viewers can see budgets". |
 | Create mission | ✅ | ✅ | ❌ | Includes adding audits to the mission. |
@@ -115,7 +115,7 @@ All epics live on the Trello board: <https://trello.com/b/GwFFzWPV>. Ticket ids 
 ### Must
 
 | Item | Epic |
-|---|---|
+| --- | --- |
 | Charter, architecture and decision records, data model, monorepo, local development with Docker Compose, NestJS GraphQL API skeleton (GRC-2 to GRC-6, GRC-8) | [E1 Foundation](https://trello.com/b/GwFFzWPV) |
 | Login, organisations, memberships with one role per organisation (`admin`, `auditor`, `viewer`), switching between organisations, tenant isolation on every query | [E2 Auth, roles and tenancy](https://trello.com/b/GwFFzWPV) |
 | Missions (name, objectives, scope, start and end date, status) and audits per mission | [E3 Missions and audits](https://trello.com/b/GwFFzWPV) |
@@ -129,7 +129,7 @@ All epics live on the Trello board: <https://trello.com/b/GwFFzWPV>. Ticket ids 
 ### Should
 
 | Item | Epic |
-|---|---|
+| --- | --- |
 | Clean up the old thesis repository (GRC-1) | [E1 Foundation](https://trello.com/b/GwFFzWPV) |
 | k-means as the thesis baseline, compared with the embedding model on the same test set | [E5 Control catalogue and ML matching](https://trello.com/b/GwFFzWPV) |
 | Maturity trend across the organisation's closed missions | [E6 Maturity and reports](https://trello.com/b/GwFFzWPV) |
@@ -184,7 +184,7 @@ These are not part of v1, and some may never be:
 ## 9. What changed since the thesis
 
 | Topic | Thesis | Gapwise | Why |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | Control catalogue | ISO/IEC 27001:2013 Annex A (families, categories, controls) | ISO/IEC 27001:2022 Annex A: 93 controls in 4 themes (organizational, people, physical, technological) | The 2013 version has been replaced; certifications now use 2022. |
 | Database | MongoDB with Mongoose | PostgreSQL | Relational data (missions, audits, findings, controls, projects) with real types, constraints and row-level security for tenant isolation. |
 | API | REST with Express | GraphQL with NestJS | One typed schema for the client, fewer round trips for nested screens, and a clear module structure. |
@@ -223,7 +223,7 @@ The same rule applies to other standards and regulations (for example NIS2): lin
 The English term is the one used in this charter, in the code and in the English interface. The German term is used in the German interface. The French column gives the term used in the thesis; terms marked † did not exist in the thesis (checked against section 2), and the French is only a translation aid. Unmarked terms name something the thesis had, even where Gapwise changes its meaning (for example theme and theme weight).
 
 | English | Deutsch | Français (thesis) | Definition |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | Organisation (tenant) | Organisation (Mandant) | Entreprise † | A client or company that uses Gapwise. All its data is isolated from other organisations. Users join it through a membership with one role. |
 | Mission | Mission (Prüfauftrag) | Mission | An assessment engagement for one organisation, with objectives, scope, a start and end date, and a status. Maturity is assessed per mission. |
 | Audit | Audit | Audit | One audit within a mission (for example a technical or organisational audit), with a type, scope, date and status. Findings are recorded per audit. |

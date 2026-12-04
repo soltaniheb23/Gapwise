@@ -1,12 +1,15 @@
 # ADR-004 Matcher service: separate Python FastAPI service
 
 ## Status
+
 Accepted
 
 ## Date
+
 2026-12-04
 
 ## Deciders
+
 Iheb Soltani (project owner)
 
 ## Context
@@ -25,14 +28,17 @@ Constraints:
 ## Options considered
 
 ### Option A: Separate Python FastAPI service, called over HTTP by the API
+
 - Pros: full Python ML ecosystem; a fixed, documented contract (OpenAPI from pydantic models); the API and the ML can change, deploy and scale separately; easy to compare models (embeddings vs the k-means baseline) behind the same contract.
 - Cons: a second service to build, deploy and monitor; network calls add latency and a failure mode; a second language in the repo.
 
 ### Option B: ML inside Node (for example Transformers.js or ONNX Runtime in the API process)
+
 - Pros: one language and one deployment; no network hop.
 - Cons: fewer models and tools; model loading and inference block or slow down the API process; memory of the model adds to every API instance; harder to run the thesis k-means baseline for comparison.
 
 ### Option C: External hosted embedding API
+
 - Pros: no model hosting.
 - Cons: finding texts (client security weaknesses) would be sent to a third party; cost per call; dependency on an external provider. Not acceptable for v1.
 

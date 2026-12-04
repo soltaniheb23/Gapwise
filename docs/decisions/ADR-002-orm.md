@@ -1,12 +1,15 @@
 # ADR-002 PostgreSQL ORM: Prisma
 
 ## Status
+
 Accepted
 
 ## Date
+
 2026-12-04
 
 ## Deciders
+
 Iheb Soltani (project owner)
 
 ## Context
@@ -25,21 +28,24 @@ The API needs a way to access PostgreSQL from TypeScript that:
 ## Options considered
 
 ### Option A: Prisma
+
 - Pros: very strong typing of query results, including selected fields and relations; simple migrations (`prisma migrate dev` / `prisma migrate deploy`) generated from one schema file; editable SQL migration files; interactive transactions; client extensions to wrap every query in one place; very common with NestJS.
 - Cons: the Prisma schema cannot express RLS policies, so they live as raw SQL in migrations; setting a per-transaction variable needs the interactive-transaction pattern; extra generated client and query engine.
 
 ### Option B: TypeORM
+
 - Pros: long history with NestJS (official `@nestjs/typeorm` package); decorators on entity classes; supports transactions and raw queries.
 - Cons: weaker typing of query-builder results (often `any` or partial types); migrations need more manual work and review; RLS needs the same transaction pattern without a central extension point.
 
 ### Option C: Drizzle
+
 - Pros: close to SQL, excellent typing; easy to run `set_config` and queries in one transaction; supports RLS policies in its schema; light at runtime.
 - Cons: younger; less common with NestJS (no official module); fewer examples and job ads in Germany.
 
 ### Comparison
 
 | Criterion | Prisma | TypeORM | Drizzle |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | Type safety of query results | Very strong: result types follow `select` and `include` | Medium: entity types are good, query-builder results are weakly typed | Very strong: types follow the SQL-like query |
 | Migration workflow | Generated from the schema file; SQL files can be edited; `migrate deploy` in CI | Generated or hand-written; often needs manual fixes | Generated with drizzle-kit; SQL files can be edited |
 | `set_config` in the same transaction as the queries (RLS), safe with connection pooling | Yes, inside an interactive transaction (`$transaction(async (tx) => …)`); can be wrapped once in a client extension | Yes, with a `QueryRunner` or `transaction()` callback; must be repeated or wrapped by hand | Yes, inside `db.transaction(async (tx) => …)`; simple and explicit |

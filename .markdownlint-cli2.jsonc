@@ -1,0 +1,24 @@
+// markdownlint-cli2 configuration for Gapwise.
+// Rules: https://github.com/DavidAnson/markdownlint/blob/main/doc/Rules.md
+// We start from the defaults (every rule on) and only relax a rule when there
+// is a reason, written next to the change.
+{
+  "config": {
+    "default": true,
+
+    // MD013 (line length): off. Prose and tables are not wrapped at a fixed
+    // width; one sentence or one table row per line gives cleaner diffs.
+    "MD013": false,
+
+    // MD024 (duplicate headings): only siblings must differ. Every ADR repeats
+    // the same section names, and some sections repeat sub-headings such as
+    // "Option A" under different parents.
+    "MD024": { "siblings_only": true }
+  },
+
+  // Lint every Markdown file in the repository.
+  "globs": ["**/*.md"],
+
+  // Never lint dependencies or git internals.
+  "ignores": ["node_modules/**", "**/node_modules/**", ".git/**"]
+}

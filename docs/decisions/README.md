@@ -12,7 +12,7 @@ Rules:
 ## Status values
 
 | Status | Meaning |
-|---|---|
+| --- | --- |
 | Proposed | Written and open for discussion; not yet binding. |
 | Accepted | Decided; code must follow it. |
 | Superseded by ADR-XXX | Replaced by a later decision; kept for history. |
@@ -23,42 +23,53 @@ Rules:
 # ADR-XXX Title
 
 ## Status
+
 Proposed | Accepted | Superseded by ADR-XXX
 
 ## Date
+
 YYYY-MM-DD
 
 ## Deciders
+
 Name (role)
 
 ## Context
+
 What problem do we need to solve, and what constraints apply?
 
 ## Options considered
+
 ### Option A
+
 - Pros: …
 - Cons: …
 ### Option B
+
 - Pros: …
 - Cons: …
 
 ## Decision
+
 What we chose, stated clearly.
 
 ## Trade-offs
+
 What we give up with this choice.
 
 ## Consequences
+
 What this means for later tickets (with GRC ticket numbers where known).
 
 ## Related
+
 Links to the charter, other ADRs and tickets.
 ```
 
 ## Index
 
 | Number | Title | Status | Date |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | [ADR-001](ADR-001-graphql-nestjs.md) | GraphQL with NestJS (code-first) | Accepted | 2026-12-04 |
 | [ADR-002](ADR-002-orm.md) | PostgreSQL ORM: Prisma | Accepted | 2026-12-04 |
 | [ADR-003](ADR-003-multi-tenancy.md) | Multi-tenancy: shared database with row-level security | Accepted | 2026-12-04 |

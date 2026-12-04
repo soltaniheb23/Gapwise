@@ -1,12 +1,15 @@
 # ADR-006 ISO content: numbers, titles and own summaries only
 
 ## Status
+
 Accepted
 
 ## Date
+
 2026-12-04
 
 ## Deciders
+
 Iheb Soltani (project owner)
 
 ## Context
@@ -18,14 +21,17 @@ ISO standards are copyrighted and sold under licence. The Gapwise repository is 
 ## Options considered
 
 ### Option A: Store the ISO control text in the repository
+
 - Pros: the richest text for mapping and for the matcher.
 - Cons: breaks copyright; not allowed in a public repository or a product without a licence.
 
 ### Option B: Store only control numbers and titles
+
 - Pros: no copyright problem.
 - Cons: titles are short; the matcher has too little text to compare with, and users get no explanation of a control.
 
 ### Option C: Store control numbers, titles and our own summaries; let a tenant import its own licensed text later
+
 - Pros: no copyright problem; enough text for the matcher and for users; organisations that own a licence can add the full text to their own data.
 - Cons: writing and reviewing 93 summaries in EN and DE takes time; summaries are less precise than the standard.
 
