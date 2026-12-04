@@ -1,6 +1,6 @@
 # Gapwise – Architecture overview
 
-Gapwise has three running parts: a **React web client**, a **NestJS GraphQL API** that holds all business rules, and a **Python matcher service** that suggests controls for a finding. All data lives in one **PostgreSQL 16** database shared by all organisations, with tenant isolation enforced twice: by the API and by PostgreSQL row-level security (RLS). The web client only talks to the API; only the API talks to the database and to the matcher service.
+Gapwise has three running parts: a **React web client**, a **NestJS GraphQL API** that holds all business rules, and a **Python matcher service** that suggests controls for a finding. All data lives in one **PostgreSQL 16** database shared by all organisations, with tenant isolation enforced twice: by the API and by PostgreSQL row-level security (RLS). The web client only talks to the API; only the API talks to the database and to the matcher service. Every table, column and constraint is described in the [data model](data-model.md).
 
 The reasons behind each choice are in the [decision records](decisions/README.md). If this page and an ADR disagree, the ADR wins. Terms are used as defined in the [charter glossary](charter.md#11-glossary).
 
@@ -76,7 +76,7 @@ Notes:
 2. **Membership.** The session holds the organisation the user selected. The API loads the user's **membership** in that organisation and reads the **role from the database** on every request. No membership → the session's organisation is cleared and the request fails.
 3. **Role check.** NestJS guards compare the role with the action (charter, section 5). Not allowed → `FORBIDDEN`.
 4. **Organisation per transaction.** Every piece of work on tenant data runs in one transaction whose first statement is `SELECT set_config('app.org_id', <organisation id>, true)`. This is done in one tenancy service, so feature code cannot forget it ([ADR-002](decisions/ADR-002-orm.md)).
-5. **RLS.** PostgreSQL policies compare each row's `organization_id` with `current_setting('app.org_id')`. Even if a query forgets its filter, rows of other organisations are not returned ([ADR-003](decisions/ADR-003-multi-tenancy.md)).
+5. **RLS.** PostgreSQL policies compare each row's `organization_id` with `current_setting('app.org_id')`. Even if a query forgets its filter, rows of other organisations are not returned ([ADR-003](decisions/ADR-003-multi-tenancy.md)). The tenant tables, the policies and the required tests are listed in the [data model, section 5](data-model.md#5-multi-tenancy-and-rls).
 
 The organisation **never** comes from client input. A record of another organisation gives `NOT_FOUND`.
 
