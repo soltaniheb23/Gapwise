@@ -1,0 +1,19 @@
+# Lock files and generated output.
+pnpm-lock.yaml
+**/dist/
+**/build/
+**/coverage/
+**/generated/
+**/*.generated.*
+
+# Markdown is owned by markdownlint (docs CI, GRC-21). Prettier would re-align
+# every table and rewrite list and emphasis markers in all docs, which fights the
+# markdownlint rules and creates large diffs with no gain.
+*.md
+**/*.md
+
+# Python is formatted by ruff.
+services/matcher/
+
+# Not supported by Prettier.
+*.toml
