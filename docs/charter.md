@@ -57,6 +57,31 @@ The name comes from "gap assessment".
 
 The organisation's `admin` is usually the lead consultant or the person who set up the organisation in Gapwise.
 
+## 5. Roles and permissions
+
+Gapwise has three roles. A role is always given **per organisation**, through a membership.
+
+- **`admin`** manages the organisation's users and settings. An `admin` can also do everything an `auditor` can.
+- **`auditor`** runs missions, audits, findings, control mapping and maturity assessments, and plans security projects.
+- **`viewer`** has read-only access. Typical viewers are the client's management and the audited team.
+
+| Action | `admin` | `auditor` | `viewer` | Note |
+|---|:-:|:-:|:-:|---|
+| Manage users (invite, change role, remove) | ✅ | ❌ | ❌ | Only within the admin's own organisation. |
+| Change organisation settings | ✅ | ❌ | ❌ | For example theme weights and "viewers can see budgets". |
+| Create mission | ✅ | ✅ | ❌ | Includes adding audits to the mission. |
+| Record finding | ✅ | ✅ | ❌ | The risk score is calculated from likelihood and impact. |
+| Confirm control mapping | ✅ | ✅ | ❌ | Confirm or reject the suggested controls, or add a control by hand. |
+| Assess maturity | ✅ | ✅ | ❌ | Not possible once the mission is closed (frozen). |
+| Create security project | ✅ | ✅ | ❌ | Includes adding and editing its tasks. |
+| Update own task status | ✅ | ✅ | ✅ | A `viewer` may change the status of a task they own, and nothing else. `admin` and `auditor` can update any task. |
+| See budgets | ✅ | ✅ | ❌ | A `viewer` sees budgets only if the organisation turns on "viewers can see budgets" (off by default). |
+| View dashboard | ✅ | ✅ | ✅ | Only for the organisation that is currently selected. |
+
+**Task owners with the `viewer` role.** A task owner in the client's IT team usually has the `viewer` role. They may still update the status of **their own** tasks, so the audited team can report progress without getting write access to anything else.
+
+**Membership in several organisations.** One user account can belong to several organisations, with a different role in each (for example `auditor` for one client and `viewer` in another). The user picks the organisation they work in, and every query only returns data from that organisation.
+
 ## 6. Scope v1 (MoSCoW)
 
 All epics live on the Trello board: <https://trello.com/b/GwFFzWPV>. Ticket ids (GRC-n) refer to cards on that board.
