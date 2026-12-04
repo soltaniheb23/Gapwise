@@ -191,3 +191,31 @@ Not allowed:
 **Why:** ISO standards are copyrighted and sold under licence. Copying their text into a public repository is not allowed. Our own summaries are enough for mapping, maturity and the matcher service. Later, a tenant may import its own licensed text into its own organisation; that text would stay in the tenant's data and never in the repository.
 
 The same rule applies to other standards and regulations (for example NIS2): link to the official source, do not copy it.
+
+## 11. Glossary
+
+The English term is the one used in this charter, in the code and in the English interface. The German term is used in the German interface. The French column gives the term used in the thesis; terms marked † did not exist in the thesis, and the French is only a translation aid.
+
+| English | Deutsch | Français (thesis) | Definition |
+|---|---|---|---|
+| Organisation (tenant) | Organisation (Mandant) | Entreprise † | A client or company that uses Gapwise. All its data is isolated from other organisations. Users join it through a membership with one role. |
+| Mission | Mission (Prüfauftrag) | Mission | An assessment engagement for one organisation, with objectives, scope, a start and end date, and a status. Maturity is assessed per mission. |
+| Audit | Audit | Audit | One audit within a mission (for example a technical or organisational audit), with a type, scope, date and status. Findings are recorded per audit. |
+| Finding | Feststellung | Constat | A weakness or non-conformity found during an audit, with a description, the impacted asset, likelihood, impact, risk score, severity and status. |
+| Control | Control (Anhang-A-Maßnahme) | Contrôle | One of the 93 controls in ISO/IEC 27001:2022 Annex A, stored as number, title and our own summary. |
+| Theme | Thema | Famille (2013) † | One of the 4 groups of Annex A controls in the 2022 version: organizational, people, physical, technological. The thesis used the 2013 families and categories instead. |
+| Mapping | Zuordnung | Mapping | The link between a finding and one or more controls. A mapping is either suggested by the matcher service or added by hand, and only counts once an auditor confirms it. |
+| Maturity level | Reifegrad | Niveau de maturité † | A level from 0 to 5 for one control in one mission: 0 non-existent, 1 initial, 2 repeatable, 3 defined, 4 managed, 5 optimised. |
+| Current level | Ist-Reifegrad | Niveau actuel † | The maturity level a control has today, as assessed by an auditor. |
+| Target level | Ziel-Reifegrad | Niveau cible † | The maturity level the organisation wants to reach for a control. |
+| Gap | Lücke | Écart † | Target level − current level for a control. |
+| Maturity score | Reifegradwert | Score de maturité | The average maturity of a theme (its assessed controls), or the weighted average of the themes for the whole mission. Unassessed controls are excluded. In the thesis, it was a score per finding. |
+| Theme weight | Themengewichtung | Coefficient † | The weight of a theme in the overall maturity score, set per organisation (equal by default). It replaces the thesis's coefficients. |
+| Likelihood | Eintrittswahrscheinlichkeit | Probabilité † | How likely it is that a finding leads to an incident, on a scale from 1 to 4. |
+| Impact | Auswirkung | Impact † | How much damage an incident caused by the finding would do, on a scale from 1 to 4. |
+| Risk score | Risikowert | Score | Likelihood × impact, from 1 to 16, calculated by the API and never typed in. In the thesis, the auditor typed a score from 1 to 4. |
+| Severity | Schweregrad | Criticité | The band of a risk score: low, medium, high or critical. Open high or critical findings cap the maturity level of their controls at 2. |
+| Security project | Sicherheitsprojekt | Projet | A piece of security work owned by the organisation, with a source (finding, incident, committee or other), an owner, dates, a status and a budget. It can cover findings from several missions. In the thesis, projects were free text on a mission. |
+| Task | Aufgabe | Tâche † | One step of a security project, with an owner, a due date and a status. The progress of a project is calculated from its tasks. |
+| Remediation action | Behebungsmaßnahme | Action de remédiation † | A concrete action that fixes a finding. In Gapwise, a remediation action is a task in a security project linked to that finding. |
+| Evidence | Nachweis | Preuve † | Proof that a control is in place or that a remediation action is done, for example a policy, a screenshot or a configuration export. In v1 it is referenced in the assessment comment; file uploads are a Could item. |
