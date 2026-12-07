@@ -1,0 +1,61 @@
+# Local development services for Gapwise. See docs/development.md#local-setup.
+#
+# Variables come from the root .env file (copy .env.example). The API and the web
+# app are not containers: they run on your machine with `pnpm dev` (hot reload)
+# and connect to the services below.
+name: gapwise
+
+services:
+  postgres:
+    # Pinned to the minor version; update it on purpose, not by accident.
+    image: postgres:16.16
+    container_name: gapwise-postgres
+    restart: unless-stopped
+    environment:
+      # Bootstrap superuser: used only by the init scripts and scripts/db-check.sh.
+      # The API (gapwise_app) and the migrations (gapwise_owner) never use it.
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER is missing. Copy .env.example to .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is missing. Copy .env.example to .env}
+      POSTGRES_DB: postgres
+      # TCP connections, also from 127.0.0.1 inside the container, need a password
+      # (scram-sha-256). Only the local Unix socket inside the container is trusted.
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256 --auth-local=trust
+      # Read by infra/postgres/init/01-roles.sh, and by db-check to log in as the roles.
+      GAPWISE_OWNER_PASSWORD: ${GAPWISE_OWNER_PASSWORD:?GAPWISE_OWNER_PASSWORD is missing. Copy .env.example to .env}
+      GAPWISE_APP_PASSWORD: ${GAPWISE_APP_PASSWORD:?GAPWISE_APP_PASSWORD is missing. Copy .env.example to .env}
+    ports:
+      # Bound to 127.0.0.1 only: the database is never reachable from the network.
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - gapwise-pgdata:/var/lib/postgresql/data
+      # Run once, in name order, when the volume is empty. After a change: pnpm db:reset.
+      - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # TCP check on 127.0.0.1: during the init scripts PostgreSQL only listens on
+      # its socket, so the service becomes healthy only after the init is done.
+      test: ["CMD-SHELL", 'pg_isready -h 127.0.0.1 -U "$${POSTGRES_USER}" -d postgres']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 30s
+
+  # Matcher service (Python FastAPI). Enabled in GRC-9, which adds the app and its
+  # Dockerfile. Planned shape:
+  #
+  # matcher:
+  #   build:
+  #     context: services/matcher
+  #   container_name: gapwise-matcher
+  #   restart: unless-stopped
+  #   env_file: services/matcher/.env
+  #   ports:
+  #     - '127.0.0.1:${MATCHER_PORT:-8000}:8000'
+  #   # Start order only: the matcher has no database access (ADR-004).
+  #   depends_on:
+  #     postgres:
+  #       condition: service_healthy
+
+volumes:
+  gapwise-pgdata:
+    # Fixed name, so scripts/db-reset.sh can remove exactly this volume.
+    name: gapwise-pgdata

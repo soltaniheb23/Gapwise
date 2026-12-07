@@ -612,10 +612,14 @@ Policies live as raw SQL in the Prisma migration files ([ADR-002](decisions/ADR-
 
 | Role | Used by | Rights |
 | --- | --- | --- |
-| `gapwise_owner` | Migrations only (`prisma migrate deploy`) | Owns all tables, functions and types. |
-| `gapwise_app` | The API at runtime | `NOSUPERUSER`, `NOBYPASSRLS`, **not** the owner of any table. `SELECT, INSERT, UPDATE, DELETE` on tenant tables, `user` and `session`; `SELECT, INSERT` only on `audit_log`; `SELECT` only on `control`. |
+| `gapwise_owner` | Migrations and seeds only (`prisma migrate deploy`, the seed) | `NOSUPERUSER`, **`BYPASSRLS`**. Owns the schema and all tables, functions and types. |
+| `gapwise_app` | The API at runtime | `NOSUPERUSER`, `NOBYPASSRLS`, `NOCREATEDB`, `NOCREATEROLE`, **not** the owner of any table. `SELECT, INSERT, UPDATE, DELETE` on tenant tables, `user` and `session`; `SELECT, INSERT` only on `audit_log`; `SELECT` only on `control`. |
 
 Superusers and roles with `BYPASSRLS` skip RLS completely, and table owners skip it unless it is forced. That is why the API never connects as `gapwise_owner`, and why every tenant table also has `FORCE ROW LEVEL SECURITY`.
+
+Why `gapwise_owner` has `BYPASSRLS`: `FORCE ROW LEVEL SECURITY` applies RLS to the owner too. Migrations and seeds run without `app.org_id`, so without `BYPASSRLS` a data migration (for example the recalculation in [Severity bands](#severity-bands)) would see no rows and **silently update 0 rows**. This is safe because only migrations and seeds use `gapwise_owner`; the API never does. (This corrects the first version of this table, which gave the owner no `BYPASSRLS`.)
+
+`gapwise_app` gets its rights through `ALTER DEFAULT PRIVILEGES FOR ROLE gapwise_owner`, so every table a migration creates is covered automatically; the migrations then remove the extra rights on `audit_log` and `control`. The roles are created by the local setup ([development guide](development.md#database-roles-and-why)).
 
 ### Tests that must exist
 

@@ -6,7 +6,9 @@ readme = "README.md"
 requires-python = ">=3.12"
 # All rights reserved: see LICENSE at the repository root.
 classifiers = ["Private :: Do Not Upload"]
-dependencies = []
+dependencies = [
+  "pydantic-settings>=2.16,<3",
+]
 
 [dependency-groups]
 dev = [

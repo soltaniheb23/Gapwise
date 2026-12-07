@@ -17,7 +17,7 @@ Read the [project charter](docs/charter.md) for the goal, users, roles, scope an
 - [Architecture overview](docs/architecture.md): the parts of the system, how a request flows, tenancy and authentication.
 - [Architecture decision records](docs/decisions/README.md): why each major technical choice was made.
 - [Data model](docs/data-model.md): every table, the ER diagram, and the risk, maturity and project rules.
-- [Development guide](docs/development.md): how to run the code checks and the documentation checks locally.
+- [Development guide](docs/development.md): local setup with Docker Compose, database roles, and how to run the code checks and the documentation checks.
 - [Contributing](CONTRIBUTING.md): workflow, commit messages, checks and branch protection.
 
 ## Repository layout
@@ -33,7 +33,8 @@ packages/
 services/
   matcher/      gapwise-matcher  Python FastAPI matcher service (placeholder until GRC-9; not in the pnpm workspace)
 docs/           Charter, architecture, decision records, data model, development guide
-scripts/        Helper scripts (Mermaid check)
+infra/          PostgreSQL init scripts (roles and databases) for Docker Compose
+scripts/        Helper scripts (db:up, db:check, db:reset, Mermaid check)
 ```
 
 ## Getting started
@@ -43,6 +44,7 @@ Prerequisites:
 - **Node.js LTS** (version in [`.nvmrc`](.nvmrc)), for example with `nvm install` and `nvm use`.
 - **pnpm** through corepack, at the version pinned in `package.json` (`packageManager`). Node.js 25 and newer no longer include corepack, so install it once with `npm install --global corepack@latest`.
 - **Python 3.12 or newer** for the matcher service.
+- **Docker** with the Compose plugin, for PostgreSQL.
 
 ```bash
 corepack enable
@@ -53,7 +55,9 @@ pnpm test
 pnpm build
 ```
 
-For the matcher service, see [services/matcher/README.md](services/matcher/README.md). Local setup with Docker Compose (PostgreSQL and the matcher) comes in GRC-6.
+To run Gapwise locally (PostgreSQL in Docker Compose, then `pnpm dev`), follow the five commands in [Local setup](docs/development.md#local-setup). To start again with an empty database: `pnpm db:reset`.
+
+For the matcher service, see [services/matcher/README.md](services/matcher/README.md).
 
 ## Contributing
 
