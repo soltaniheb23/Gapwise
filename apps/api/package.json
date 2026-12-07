@@ -7,12 +7,16 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "test": "vitest run"
   },
   "dependencies": {
-    "@gapwise/shared": "workspace:*"
+    "@gapwise/shared": "workspace:*",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
-    "typescript": "~6.0.3"
+    "@types/node": "^26.6.11",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.2"
   }
 }
