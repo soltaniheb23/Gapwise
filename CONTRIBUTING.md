@@ -58,7 +58,10 @@ For the Python matcher service:
 cd services/matcher
 ruff check .
 ruff format --check .
+pytest
 ```
+
+If you changed `docker-compose.yml`, `infra/postgres/init` or the `db:*` scripts, also run `pnpm db:reset --yes` (it runs `pnpm db:check`) and ShellCheck on the scripts (see [docs/development.md](docs/development.md#code-checks)).
 
 For documentation changes, also run the docs checks (markdownlint, link check, Mermaid). They are described in [docs/development.md](docs/development.md#documentation-checks).
 
